@@ -10,6 +10,7 @@ import { IconAction } from '@/components/settings/icon-action';
 import { SettingsCard } from '@/components/settings/settings-card';
 import { ListEmpty } from '@/components/settings/settings-list';
 import { workspaceApi } from '@/lib/api';
+import { newUuid } from '@/lib/uuid';
 import { useT, type MessageKey } from '@/lib/i18n';
 import type { ApprovalPolicyVerdict, TeamMember } from '@/lib/types';
 
@@ -118,7 +119,7 @@ export function CustomPolicyEditor({ value, onChange, disabled, footer, footerHi
       .catch(() => setMembersFailed(true));
   }, []);
   const add = (description = '', policy: CustomPolicy['policy'] = 'admin') => {
-    onChange([...value, { kind: `custom:${crypto.randomUUID()}`, description, policy }]);
+    onChange([...value, { kind: `custom:${newUuid()}`, description, policy }]);
   };
   const update = (kind: string, patch: Partial<CustomPolicy>) =>
     onChange(value.map((rule) => rule.kind === kind ? { ...rule, ...patch } : rule));

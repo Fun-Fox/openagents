@@ -10,6 +10,7 @@ import { attachToComposer, prefillComposer } from '@/components/chat/composer-pr
 import { draftStore } from '@/components/chat/chat-message-cache';
 import { annotationMessage, boxFrom, captureElement, cropAnnotation, type Annotation, type Box, type Snapshot } from '@/lib/annotations';
 import { useT } from '@/lib/i18n';
+import { newUuid } from '@/lib/uuid';
 import { useWorkspace } from '@/lib/workspace-context';
 
 type Mode = 'idle' | 'capturing' | 'annotating';
@@ -56,7 +57,7 @@ export function AnnotationLayer({ children, fileId, title, url }: { children: Re
   const finishDrag = () => {
     if (!drag) return;
     const box = boxFrom(drag.from, drag.to);
-    const id = crypto.randomUUID();
+    const id = newUuid();
     // Leaving a note empty and drawing the next one drops the empty one.
     setAnnotations(list => [...list.filter(a => a.id !== editing || a.note.trim()), { id, box, note: '' }]);
     setEditing(id); setDrag(null);

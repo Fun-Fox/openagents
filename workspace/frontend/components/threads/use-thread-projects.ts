@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { workspaceApi } from '@/lib/api';
+import { newUuid } from '@/lib/uuid';
 import type { WorkspaceSession } from '@/lib/types';
 
 export interface ThreadProject { id: string; name: string; color: number }
@@ -138,7 +139,7 @@ export function useThreadProjects(workspace: string, viewer: string, sessions: W
     setGrouped: (grouped: boolean) => update(s => ({ ...s, grouped })),
     toggle: (id: string) => update(s => ({ ...s, collapsed: s.collapsed.includes(id) ? s.collapsed.filter(v => v !== id) : [...s.collapsed, id] })),
     create: (name: string) => {
-      const id = crypto.randomUUID();
+      const id = newUuid();
       update(s => ({ ...s, projects: [...s.projects, { id, name, color: s.projects.length % 5 }], collapsed: s.collapsed.filter(v => v !== id) }));
       return id;
     },
