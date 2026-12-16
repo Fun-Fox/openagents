@@ -1,5 +1,10 @@
-# Plain HTTP stays for devices/agents: the launcher's saved base URL keeps
-# working, no certificate to install on each machine.
+# 浏览器用 IP 访问时不发 SNI；没有 default_sni，Caddy 无法选证书，
+# 会回 TLS alert internal_error，Chrome 表现为 ERR_SSL_PROTOCOL_ERROR。
+{
+	default_sni {$HTTPS_HOST}
+}
+
+# 设备/CLI 继续走明文 HTTP：已连的 launcher 不需要装任何证书。
 {$DOMAIN} {
     encode zstd gzip
     reverse_proxy /v1/* backend:8000 {
@@ -8,11 +13,9 @@
     reverse_proxy frontend:3000
 }
 
-# HTTPS entry for people in a browser. Needed because Web Crypto
-# (`crypto.subtle`, `crypto.randomUUID`) only exists in a secure context:
-# on plain http://<LAN-IP> the page cannot seal API keys, so adding an agent
-# with a key and listing its models both fail.
-# `tls internal` = Caddy's own local CA; the browser asks once to trust it.
+# 浏览器走 HTTPS：Web Crypto（crypto.subtle / randomUUID）只在安全上下文存在，
+# 否则加智能体填 Key、测试并获取模型都会失败。
+# tls internal = Caddy 自己的本地 CA；浏览器首次点一次「继续访问」即可。
 https://{$HTTPS_HOST}:8443 {
     tls internal
     encode zstd gzip
