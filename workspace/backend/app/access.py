@@ -435,19 +435,28 @@ def resolve_user_role(db: Session, workspace: Workspace, authorization: Optional
     email-based access (creator_email → owner, collaborator → member/viewer) so
     access works before the user has logged in and been reconciled. Returns None
     if the caller has no identity or no access.
+
+    Self-hosted deployments have no identity provider, so an anonymous call that
+    carries a valid workspace token is evaluated as the local owner — the same
+    stand-in `resolve_current_user` uses. Without this, every `min_role` gate
+    (approvals, sharing, devices, briefs) would answer "Sign in".
     """
     bearer = extract_bearer(authorization)
-    if not bearer:
-        return None
-    claims = verify_identity_claims(bearer)
-    if not claims:
-        return None
-    email = (claims.get("email") or "").strip().lower()
-    if not email:
-        return None
+    email = ""
+    if bearer:
+        claims = verify_identity_claims(bearer)
+        if claims:
+            email = (claims.get("email") or "").strip().lower()
 
     from app.services.permission_cache import cached
-    return cached(db, "role", workspace.id, [email], lambda: _role_for_email(db, workspace, email))
+    if email:
+        return cached(db, "role", workspace.id, [email], lambda: _role_for_email(db, workspace, email))
+
+    owner = _resolve_local_owner_from_request(db)
+    if owner is None:
+        return None
+    return cached(db, "role", workspace.id, [owner.email],
+                  lambda: _role_for_email(db, workspace, owner.email))
 
 
 def _role_for_email(db: Session, workspace: Workspace, email: str) -> Optional[str]:
