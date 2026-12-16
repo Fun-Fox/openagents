@@ -263,7 +263,7 @@ export function ConnectAgentView({
   useEffect(() => {
     if (activeTab !== 'node') return;
     loadNodes(true);
-    const id = setInterval(() => loadNodes(false), pairing ? 3000 : 10000);
+    const id = setInterval(() => { if (document.visibilityState === 'visible') loadNodes(false); }, pairing ? 3000 : 10000);
     return () => clearInterval(id);
   }, [activeTab, loadNodes, pairing]);
 
@@ -287,6 +287,7 @@ export function ConnectAgentView({
     if (!pairing || agentJoinNodeId || activeTab !== 'node') return;
     let cancelled = false;
     const id = setInterval(async () => {
+      if (document.visibilityState !== 'visible') return;
       try {
         const status = await workspaceApi.getPairingCodeStatus(pairing.code);
         if (cancelled || !status.redeemed) return;

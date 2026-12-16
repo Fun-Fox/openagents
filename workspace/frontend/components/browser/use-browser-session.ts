@@ -87,7 +87,7 @@ export function useBrowserSession({ selectedBrowserTabId, tab, refreshBrowserTab
       }
     };
     validate(true);
-    const interval = setInterval(() => validate(false), 30000);
+    const interval = setInterval(() => { if (document.visibilityState === 'visible') validate(false); }, 30000);
     return () => { cancelled = true; clearInterval(interval); };
   }, [selectedBrowserTabId, hasLiveUrl, tab?.liveUrl]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -139,7 +139,7 @@ export function useBrowserSession({ selectedBrowserTabId, tab, refreshBrowserTab
     refreshFrameRef.current = hasLiveUrl ? null : fetchScreenshot;
     if (!hasLiveUrl) setLoading(true);
     void fetchScreenshot();
-    const interval = setInterval(fetchScreenshot, hasLiveUrl ? 30000 : 2000);
+    const interval = setInterval(() => { if (document.visibilityState === 'visible') fetchScreenshot(); }, hasLiveUrl ? 30000 : 2000);
     return () => {
       abort.abort();
       refreshFrameRef.current = null;

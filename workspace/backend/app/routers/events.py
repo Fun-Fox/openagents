@@ -168,11 +168,11 @@ def _invalidate_poll_cache(workspace_id: str, event_type: str = ""):
         try:
             cache.delete_key(head_key)
         except Exception:
-            pass
+            logger.debug("poll cache invalidate (head) failed", exc_info=True)
         try:
             cache.delete_key(athead_key)
         except Exception:
-            pass
+            logger.debug("poll cache invalidate (at-head) failed", exc_info=True)
 
 
 def _resolve_and_auth_cached(db, network, token, authorization):
@@ -242,7 +242,7 @@ def _resolve_and_auth_cached(db, network, token, authorization):
     try:
         cache.set_bytes(ck, _json.dumps(meta).encode("utf-8"), ttl_seconds=30.0)
     except Exception:
-        pass
+        logger.debug("workspace meta cache write failed", exc_info=True)
     return str(workspace.id), None, bool(machine_only and ph and token == ph), workspace
 
 
@@ -431,15 +431,27 @@ def send_event(
                 payload = dict(payload or {})
                 payload["creator_email"] = creator.email
                 payload["owner_email"] = creator.email
-                from app.services.access_model import can_start_agent_thread
+                from app.services.access_model import agent_act_allowed_names
                 from app.models import WorkspaceMember
-                names = list(payload.get("participants") or [])
-                if payload.get("master"):
-                    names.append(payload["master"])
-                for name in names:
-                    member = db.get(WorkspaceMember, (str(workspace.id), name))
-                    if not member or member.status == "removed" or not can_start_agent_thread(db, str(workspace.id), creator, member):
-                        return json_response(ResponseCode.FORBIDDEN, "You do not have direct access to this agent")
+                # One query for every mentioned agent instead of one per agent,
+                # and the per-viewer verdict is cached across polls/messages by
+                # the permission generation (see services/permission_cache.py).
+                names = [n for n in dict.fromkeys(
+                    [x for x in (payload.get("participants") or []) if isinstance(x, str) and x.strip()]
+                    + ([payload["master"]] if payload.get("master") else [])
+                )]
+                if names:
+                    members = db.execute(
+                        select(WorkspaceMember).where(
+                            WorkspaceMember.workspace_id == str(workspace.id),
+                            WorkspaceMember.agent_name.in_(names),
+                        )
+                    ).scalars().all()
+                    live = [m for m in members if m.status != "removed"]
+                    permitted = agent_act_allowed_names(db, str(workspace.id), creator, live)
+                    for name in names:
+                        if name not in permitted:
+                            return json_response(ResponseCode.FORBIDDEN, "You do not have direct access to this agent")
 
     # Who Yumi acts for is the server's to say: drop any client copy, then
     # record the signed-in sender of a message.
@@ -561,7 +573,7 @@ def send_event(
     try:
         _invalidate_poll_cache(str(workspace.id), result.type)
     except Exception:
-        pass
+        logger.warning("poll cache invalidate after send failed", exc_info=True)
 
     try:
         cache.publish_event(
@@ -569,7 +581,7 @@ def send_event(
             _json.dumps(event_snapshot, default=str, separators=(",", ":")).encode(),
         )
     except Exception:
-        pass
+        logger.warning("event stream publish failed after send", exc_info=True)
 
     # Invoke cloud agents if any are targeted by this message.
     if result.type == "workspace.message.posted":
@@ -674,7 +686,7 @@ def recall_message(
     try:
         cache.publish_event(f"ws:{workspace.id}:events", _json.dumps(snapshot, default=str).encode())
     except Exception:
-        pass
+        logger.warning("event stream publish failed after recall", exc_info=True)
     return success_response({"message_id": original.id, "recalled": True})
 
 
@@ -766,7 +778,7 @@ def _dispatch_assignment(db, workspace, channel, original, choice, agent, viewer
             _json.dumps(snapshot, default=str, separators=(",", ":")).encode(),
         )
     except Exception:
-        pass
+        logger.warning("event stream publish failed", exc_info=True)
     return snapshot
 
 
@@ -1054,7 +1066,7 @@ def poll_events(
             try:
                 return refresh_control_composing(_json.loads(cached))
             except Exception:
-                pass
+                logger.debug("poll cache hit could not be decoded", exc_info=True)
 
         # Level 2: if client is at head (after == last-known head), route
         # to a shared cached-empty response. Only fires when we already know
@@ -1070,7 +1082,7 @@ def poll_events(
                         try:
                             return refresh_control_composing(_json.loads(cached_empty))
                         except Exception:
-                            pass
+                            logger.debug("poll cache at-head hit could not be decoded", exc_info=True)
 
     def load_response():
         query = select(EventRecord).where(EventRecord.network_id == workspace_id)
@@ -1337,7 +1349,7 @@ def poll_events(
                             ttl_seconds=_poll_cache_ttl(type, response),
                         )
             except Exception:
-                pass
+                logger.debug("poll cache write failed", exc_info=True)
 
         return response
 
@@ -1869,7 +1881,7 @@ async def stream_events(
                         yield f"id: {event_id}\ndata: {data.decode()}\n\n"
                         last_keepalive = asyncio.get_event_loop().time()
                 except Exception:
-                    pass
+                    logger.debug("SSE chunk could not be decoded", exc_info=True)
 
             now = asyncio.get_event_loop().time()
             if now - last_keepalive >= keepalive_interval:

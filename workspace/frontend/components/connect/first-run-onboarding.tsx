@@ -242,6 +242,7 @@ function RemoteNodeOnboardingStep({ onBack, footer, requireNewNode = false }: { 
   useEffect(() => {
     if (connected) return;
     const id = setInterval(async () => {
+      if (document.visibilityState !== 'visible') return;
       try {
         const ns = await workspaceApi.listNodes();
         const added = ns.find((n) => !baselineRef.current.has(n.nodeId) && n.status === 'online');

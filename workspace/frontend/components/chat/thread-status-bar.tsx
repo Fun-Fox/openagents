@@ -41,7 +41,7 @@ export function ThreadStatusBar({ channelName }: { channelName: string }) {
       if (!cancelled && result) setTimers(result.timers);
     };
     poll();
-    const interval = setInterval(poll, 15000);
+    const interval = setInterval(() => { if (document.visibilityState === 'visible') poll(); }, 15000);
     return () => { cancelled = true; clearInterval(interval); };
   }, [channelName]);
 

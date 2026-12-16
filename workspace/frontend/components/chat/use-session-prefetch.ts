@@ -42,6 +42,8 @@ export function useSessionPrefetch(sessions: WorkspaceSession[], currentSessionI
     // Periodic incremental refresh — skip the session the user is currently viewing
     // (useMessagePolling handles that one)
     const interval = setInterval(async () => {
+      // Hidden tabs do no prefetching: it is pure cache warming.
+      if (document.visibilityState !== 'visible') return;
       const top = getTopSessions();
       for (const s of top) {
         if (s.sessionId === currentSessionIdRef.current) continue;
