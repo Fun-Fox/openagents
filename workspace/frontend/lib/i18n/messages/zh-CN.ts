@@ -113,6 +113,7 @@ export const messages: Messages = {
     "endpointModelsNeedKey": "填写端点地址和 API Key 后，可获取该端点提供的模型。",
     "endpointModelsEmpty": "该端点没有返回模型，请手动输入模型 ID。",
     "endpointModelsFailed": "无法获取模型列表。请检查端点地址和 Key，或手动输入模型 ID。设备上的 CF 版本较旧时也无法获取，可运行 agn update 更新。",
+    "insecureContext": "当前用 HTTP 打开本站，浏览器已停用加密接口（Web Crypto 只在 HTTPS 或 localhost 下可用），密钥无法加密，请求没有发出。请改用 HTTPS 地址打开本站后重试。",
     "deviceModelsHint": "列表来自此设备上的智能体。选择「自动」沿用其当前默认模型；如需使用列表以外的模型，请选择「自定义模型 ID…」。",
     "modelHint": "留空将使用智能体当前的默认模型。如需指定模型，请输入你的账号支持的模型 ID。",
     "continue": "继续",

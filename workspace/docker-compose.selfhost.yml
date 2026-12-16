@@ -28,7 +28,8 @@ services:
       REDIS_URL: redis://redis:6379/0
       AUTH_MODE: workspace_token
       IDENTITY_MODE: standalone
-      CORS_ORIGINS: ${PUBLIC_URL}
+      # 设备的 HTTP 入口与人用的 HTTPS 入口都要放行
+      CORS_ORIGINS: ${PUBLIC_URL},${HTTPS_ORIGIN}
       FILE_STORAGE_PATH: /data/files
       WEB_CONCURRENCY: "1"
       LOCAL_OWNER_EMAIL: ${LOCAL_OWNER_EMAIL}
@@ -48,15 +49,15 @@ services:
   frontend:
     build:
       context: ./frontend
-      args: { NEXT_PUBLIC_API_URL: "${PUBLIC_URL}" }
+      args: { NEXT_PUBLIC_API_URL: "${HTTPS_ORIGIN}" }
     restart: unless-stopped
     depends_on: [backend]
 
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
-    ports: ["8088:8088"]
-    environment: { DOMAIN: "${DOMAIN}" }
+    ports: ["8088:8088", "8443:8443"]
+    environment: { DOMAIN: "${DOMAIN}", HTTPS_HOST: "${HTTPS_HOST}" }
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

@@ -1,4 +1,20 @@
+# Plain HTTP stays for devices/agents: the launcher's saved base URL keeps
+# working, no certificate to install on each machine.
 {$DOMAIN} {
+    encode zstd gzip
+    reverse_proxy /v1/* backend:8000 {
+        flush_interval -1
+    }
+    reverse_proxy frontend:3000
+}
+
+# HTTPS entry for people in a browser. Needed because Web Crypto
+# (`crypto.subtle`, `crypto.randomUUID`) only exists in a secure context:
+# on plain http://<LAN-IP> the page cannot seal API keys, so adding an agent
+# with a key and listing its models both fail.
+# `tls internal` = Caddy's own local CA; the browser asks once to trust it.
+https://{$HTTPS_HOST}:8443 {
+    tls internal
     encode zstd gzip
     reverse_proxy /v1/* backend:8000 {
         flush_interval -1
