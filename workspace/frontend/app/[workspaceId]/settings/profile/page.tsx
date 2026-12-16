@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Camera, LogIn, Trash2 } from 'lucide-react';
+import { Camera, Trash2 } from 'lucide-react';
 import { Spinner } from '@/components/ui/spinner';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -15,7 +15,8 @@ import {
   getAccountProfile, updateAccountProfile, type AccountProfile,
 } from '@/lib/account-api';
 import { useOpenAgentsAuth } from '@/lib/openagents-auth-context';
-import { goToCentralLogin } from '@/lib/auth-redirects';
+import { useMe } from '@/hooks/use-me';
+import { useWorkspace } from '@/lib/workspace-context';
 import { useT } from '@/lib/i18n';
 
 const AVATAR_SIZE = 256;
@@ -50,7 +51,9 @@ type Part = 'avatar' | 'name';
 
 export default function ProfileSettingsPage() {
   const t = useT();
-  const { user, idToken, loading: authLoading, signIn } = useOpenAgentsAuth();
+  const { user, idToken, loading: authLoading } = useOpenAgentsAuth();
+  const { workspace } = useWorkspace();
+  const me = useMe(workspace?.slug || workspace?.workspaceId || null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const [profile, setProfile] = useState<AccountProfile | null>(null);
@@ -82,19 +85,30 @@ export default function ProfileSettingsPage() {
   }, [idToken]);
 
   if (!authLoading && !user) {
+    // Token-only session (self-hosted, no sign-in provider): the identity is
+    // the workspace's, not an editable account. Show it read-only instead of a
+    // sign-in prompt nobody on this deployment can complete.
     return (
       <div className="flex flex-col gap-6">
         <SectionHeader title={t('profile.title')} description={t('profile.description')} />
-        <SettingsCard
-          title={t('userMenu.signIn')}
-          description={t('profile.signInPrompt')}
-          footer={(
-            <Button size="sm" onClick={() => goToCentralLogin(signIn)}>
-              <LogIn data-icon="inline-start" />
-              {t('userMenu.signIn')}
-            </Button>
-          )}
-        />
+        <SettingsCard title={t('profile.displayName')} description={t('profile.displayNameHint')}>
+          <Input
+            aria-label={t('profile.displayName')}
+            value={me?.displayName || ''}
+            readOnly
+            disabled
+            className="max-w-sm"
+          />
+        </SettingsCard>
+        <SettingsCard title={t('profile.emailTitle')} description={t('profile.emailHint')}>
+          <Input
+            aria-label={t('profile.emailTitle')}
+            value={me?.email || ''}
+            readOnly
+            disabled
+            className="max-w-sm"
+          />
+        </SettingsCard>
       </div>
     );
   }
