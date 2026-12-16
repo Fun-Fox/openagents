@@ -224,8 +224,13 @@ def is_machine_caller(workspace: Optional[Workspace], token: Optional[str], db: 
 
 
 def caller_email(db: Session, authorization: Optional[str]) -> Optional[str]:
-    if not authorization:
-        return None
+    """Email of the acting person, or None.
+
+    Not gated on the Authorization header: on a self-hosted deployment there is
+    never one, and `resolve_current_user` identifies the caller from the
+    workspace token instead. Short-circuiting here made "assigned to me" look
+    like a signed-out visitor.
+    """
     from app.access import resolve_current_user
     try:
         user = resolve_current_user(db, authorization)
