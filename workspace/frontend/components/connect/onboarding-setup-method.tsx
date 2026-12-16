@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, useId, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import { Bot, ChevronDown, Terminal } from 'lucide-react';
+import { ChevronDown, Terminal } from 'lucide-react';
 import type { DeviceSetupMethod } from '@/components/layout/layout-context';
 import { Field, FieldContent, FieldDescription, FieldLabel, FieldTitle } from '@/components/ui/field';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
@@ -11,10 +11,18 @@ import { cn } from '@/lib/utils';
 // Self-hosted deployments connect through the CLI: the desktop app hardcodes
 // the hosted endpoint, so offering it here would only send people down a dead
 // end. Re-add the `desktop` card if that changes upstream.
+//
+// "From your agent" (`agent`) is hidden too: pairing a third-party coding agent
+// assumes it can reach the npm registry and the public hub, which an offline
+// team install cannot. The flow still exists server-side (Yumi can mint an
+// agent-method code); it just is not offered as a button here. To bring the
+// card back, re-add the entry below.
 const METHODS = [
   { id: 'terminal', icon: Terminal, label: 'onboarding.terminalServer', hint: 'onboarding.commandLineTarget', platforms: [{ icon: 'windows', label: 'Windows' }, { icon: 'apple', label: 'macOS' }, { icon: 'linux', label: 'Linux' }] },
-  { id: 'agent', icon: Bot, label: 'connect.agentJoinTitle', hint: 'connect.agentJoinTarget', platforms: [{ icon: 'agents/claude', label: 'Claude Code' }, { icon: 'agents/codex', label: 'Codex' }, { icon: 'agents/opencode', label: 'OpenCode' }] },
 ] as const;
+
+/** Setup methods that are intentionally not offered in the UI. */
+export const HIDDEN_SETUP_METHODS: readonly DeviceSetupMethod[] = ['desktop', 'agent'];
 
 /**
  * How the computer gets connected, as choice cards: the whole card picks it.
