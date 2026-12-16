@@ -197,11 +197,21 @@ def set_request_workspace_token(token: Optional[str]) -> None:
 
 
 def _resolve_local_owner_from_request(db: Session) -> Optional[User]:
+    """The local owner, but only for the self-hosted *web* caller.
+
+    Two callers must keep their machine semantics and never be turned into a
+    person: an agent (X-Agent-Name / registered agent identity — its access is
+    governed by grants, not by "the owner did it") and a device (node token).
+    Both would otherwise inherit owner-wide visibility from a shared token.
+    """
     token = _REQUEST_WORKSPACE_TOKEN.get()
     if not token or not LOCAL_OWNER_EMAIL:
         return None
-    workspace, _node = resolve_machine_token(db, token)
-    if workspace is None:
+    from app.services.access_model import get_request_agent_name
+    if get_request_agent_name():
+        return None
+    workspace, node = resolve_machine_token(db, token)
+    if workspace is None or node is not None:
         return None
     return get_local_owner(db, workspace)
 
