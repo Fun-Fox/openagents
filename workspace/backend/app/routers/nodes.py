@@ -25,7 +25,7 @@ from pydantic import BaseModel
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.access import repeats_machine_token, resolve_current_user, resolve_user_role, role_at_least, verify_workspace_access
+from app.access import LOCAL_OWNER_EMAIL, repeats_machine_token, resolve_actor, resolve_current_user, resolve_user_role, role_at_least, verify_workspace_access
 from app.config import config
 from app.database import get_db
 from app.models import Channel, Node, NodeCommand, NodePairingCode, Workspace
@@ -94,6 +94,13 @@ def _machine_token_ok(token, workspace, node) -> bool:
         return False
     if node.scope_channel:
         return False   # a limited connection is no device to operate
+    # Self-hosted token mode: the workspace token stands in for the local owner,
+    # so devices paired under LOCAL_OWNER_EMAIL are manageable from the web UI.
+    if (LOCAL_OWNER_EMAIL
+            and (node.owner_email or "").strip().lower() == LOCAL_OWNER_EMAIL
+            and workspace.password_hash
+            and token == workspace.password_hash):
+        return True
     allowed_owner = node.owner_email or workspace.legacy_machine_access
     return bool(allowed_owner and (
         (node.token and token == node.token) or
@@ -410,6 +417,9 @@ def list_nodes(
         return json_response(ResponseCode.UNAUTHORIZED, "Invalid workspace credentials")
 
     user = resolve_current_user(db, authorization) if authorization else None
+    if user is None and LOCAL_OWNER_EMAIL:
+        # Self-hosted token mode: show the local owner's paired devices.
+        user = resolve_actor(db, workspace, x_workspace_token, authorization)
     # Provider-hosted connections (Acenta) are listed with their agents, not as devices.
     query = select(Node).where(Node.workspace_id == workspace.id, Node.owner_email.isnot(None),
                                or_(Node.device_type.is_(None), Node.device_type != "hosted"))

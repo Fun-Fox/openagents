@@ -1,0 +1,7 @@
+{$DOMAIN} {
+    encode zstd gzip
+    reverse_proxy /v1/* backend:8000 {
+        flush_interval -1
+    }
+    reverse_proxy frontend:3000
+}
