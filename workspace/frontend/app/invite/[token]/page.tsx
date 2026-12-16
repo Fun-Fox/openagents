@@ -67,8 +67,8 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
   const card = (children: React.ReactNode) => (
     <div className="flex min-h-screen items-center justify-center bg-background p-6">
       <div className="w-full max-w-md space-y-5 rounded-2xl border bg-card p-8 text-center shadow-sm">
-        <img src="/logo-mark.svg" alt="Callfans" className="mx-auto size-12 dark:hidden" />
-        <img src="/logo-mark.svg" alt="Callfans" className="mx-auto hidden size-12 dark:block" />
+        <img src="/logo-mark.svg" alt="CF" className="mx-auto size-12 dark:hidden" />
+        <img src="/logo-mark.svg" alt="CF" className="mx-auto hidden size-12 dark:block" />
         {children}
       </div>
     </div>
