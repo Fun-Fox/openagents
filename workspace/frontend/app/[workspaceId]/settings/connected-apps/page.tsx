@@ -20,6 +20,7 @@ import {
 } from '@/lib/account-api';
 import { useOpenAgentsAuth } from '@/lib/openagents-auth-context';
 import { goToCentralLogin } from '@/lib/auth-redirects';
+import { useWorkspace } from '@/lib/workspace-context';
 import { useT } from '@/lib/i18n';
 
 /** The apps people connect from, in the order the picker shows them. */
@@ -47,18 +48,24 @@ export default function ConnectedAppsPage() {
   const confirm = useConfirm();
   const params = useParams<{ workspaceId: string }>();
   const { user, idToken, loading: authLoading, signIn } = useOpenAgentsAuth();
+  // Self-hosted deployments run on the workspace token alone; the backend then
+  // treats the caller as the workspace's local owner, so keys work without a
+  // sign-in provider.
+  const { token: workspaceToken } = useWorkspace();
   const [data, setData] = useState<HubCredentials | null>(null);
   const [app, setApp] = useState<HubAppId>('chatgpt');
   const [busy, setBusy] = useState(false);
   const [fresh, setFresh] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!idToken) return;
-    try { setData(await listHubCredentials(idToken)); } catch { toast.error(t('hubApps.loadFailed')); }
-  }, [idToken, t]);
+    if (!idToken && !workspaceToken) return;
+    try {
+      setData(await listHubCredentials(idToken || '', workspaceToken || undefined));
+    } catch { toast.error(t('hubApps.loadFailed')); }
+  }, [idToken, workspaceToken, t]);
   useEffect(() => { void load(); }, [load]);
 
-  if (!authLoading && !user) {
+  if (!authLoading && !user && !workspaceToken) {
     return (
       <div className="flex flex-col gap-6">
         <SectionHeader title={t('hubApps.title')} description={t('hubApps.description')} />
@@ -83,11 +90,11 @@ export default function ConnectedAppsPage() {
   const keyValue = fresh ?? 'oa_pk_…';
 
   const createKey = async (replace: boolean) => {
-    if (!idToken) return;
+    if (!idToken && !workspaceToken) return;
     if (replace && !(await confirm({ title: t('hubApps.regenerateConfirm'), destructive: true }))) return;
     setBusy(true);
     try {
-      const created = await createHubApiKey(idToken, { replace });
+      const created = await createHubApiKey(idToken || '', { replace }, workspaceToken || undefined);
       setFresh(created.key);
       await load();
     } catch (e) {
@@ -97,9 +104,9 @@ export default function ConnectedAppsPage() {
     }
   };
   const revoke = async (id: string, message: string) => {
-    if (!idToken || !(await confirm({ title: message, destructive: true }))) return;
+    if ((!idToken && !workspaceToken) || !(await confirm({ title: message, destructive: true }))) return;
     try {
-      await revokeHubCredential(idToken, id);
+      await revokeHubCredential(idToken || '', id, workspaceToken || undefined);
       if (apiKey?.id === id) setFresh(null);
       await load();
     } catch (e) { toast.error(e instanceof Error ? e.message : String(e)); }

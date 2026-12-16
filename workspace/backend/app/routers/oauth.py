@@ -32,7 +32,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.access import resolve_current_user
+from app.access import get_local_owner, resolve_current_user, resolve_machine_token
 from app.config import config
 from app.database import get_db
 from app.models import OAuthAuthorizationCode, OAuthClient, PersonalAccessToken
@@ -305,9 +305,31 @@ def _iso(value: Optional[datetime]) -> Optional[str]:
     return _aware(value).isoformat() if value else None
 
 
-@router.get("/v1/account/hub-credentials")
-def list_credentials(db: Session = Depends(get_db), authorization: Optional[str] = Header(None)):
+def _key_owner(db: Session, authorization: Optional[str], workspace_token: Optional[str]):
+    """Whose keys these endpoints act for.
+
+    A real sign-in wins. On a self-hosted deployment with a configured local
+    owner, a valid workspace token stands in for that owner — otherwise the
+    key / connected-app pages are dead ends when no sign-in provider is set up.
+    """
     user = resolve_current_user(db, authorization)
+    if user is not None:
+        return user
+    if not workspace_token:
+        return None
+    workspace, _node = resolve_machine_token(db, workspace_token)
+    if workspace is None:
+        return None
+    return get_local_owner(db, workspace)
+
+
+@router.get("/v1/account/hub-credentials")
+def list_credentials(
+    db: Session = Depends(get_db),
+    authorization: Optional[str] = Header(None),
+    x_workspace_token: Optional[str] = Header(None),
+):
+    user = _key_owner(db, authorization, x_workspace_token)
     if not user:
         return json_response(ResponseCode.UNAUTHORIZED, "Sign in first")
     rows = db.execute(select(PersonalAccessToken).where(
@@ -330,8 +352,13 @@ def list_credentials(db: Session = Depends(get_db), authorization: Optional[str]
 
 
 @router.post("/v1/account/api-keys")
-def create_key(body: CreateKeyRequest, db: Session = Depends(get_db), authorization: Optional[str] = Header(None)):
-    user = resolve_current_user(db, authorization)
+def create_key(
+    body: CreateKeyRequest,
+    db: Session = Depends(get_db),
+    authorization: Optional[str] = Header(None),
+    x_workspace_token: Optional[str] = Header(None),
+):
+    user = _key_owner(db, authorization, x_workspace_token)
     if not user:
         return json_response(ResponseCode.UNAUTHORIZED, "Sign in first")
     active = db.execute(select(PersonalAccessToken).where(
@@ -352,8 +379,13 @@ def create_key(body: CreateKeyRequest, db: Session = Depends(get_db), authorizat
 
 
 @router.delete("/v1/account/hub-credentials/{credential_id}")
-def revoke_credential(credential_id: str, db: Session = Depends(get_db), authorization: Optional[str] = Header(None)):
-    user = resolve_current_user(db, authorization)
+def revoke_credential(
+    credential_id: str,
+    db: Session = Depends(get_db),
+    authorization: Optional[str] = Header(None),
+    x_workspace_token: Optional[str] = Header(None),
+):
+    user = _key_owner(db, authorization, x_workspace_token)
     if not user:
         return json_response(ResponseCode.UNAUTHORIZED, "Sign in first")
     row = db.get(PersonalAccessToken, credential_id)
