@@ -27,7 +27,9 @@ from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
 from app.access import (
+    LOCAL_OWNER_EMAIL,
     default_workspace_name,
+    get_local_owner,
     memberships_need_backfill,
     provision_workspace,
     reconcile_memberships,
@@ -183,13 +185,25 @@ def _profile_row(user) -> dict:
     }
 
 
+def _resolve_profile_owner(db: Session, authorization: Optional[str]):
+    """The signed-in user, or the configured local owner in self-hosted token
+    mode. `AUTH_MODE=workspace_token` has no login provider, so without this the
+    profile screen stays permanently read-only for the deployment's owner."""
+    user = resolve_current_user(db, authorization)
+    if user is not None:
+        return user
+    if not LOCAL_OWNER_EMAIL:
+        return None
+    return get_local_owner(db)
+
+
 @router.get("/account/profile")
 def get_profile(
     db: Session = Depends(get_db),
     authorization: Optional[str] = Header(None),
 ):
     """The signed-in user's profile (name + avatar), shared across workspaces."""
-    user = resolve_current_user(db, authorization)
+    user = _resolve_profile_owner(db, authorization)
     if not user:
         return json_response(ResponseCode.UNAUTHORIZED, "Invalid identity token")
     db.commit()  # persist the lazily created/refreshed User row
@@ -204,7 +218,7 @@ def update_profile(
 ):
     """Update display name and/or avatar. Omitted fields are left untouched;
     an empty-string avatar_url clears the picture."""
-    user = resolve_current_user(db, authorization)
+    user = _resolve_profile_owner(db, authorization)
     if not user:
         return json_response(ResponseCode.UNAUTHORIZED, "Invalid identity token")
 

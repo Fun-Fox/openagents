@@ -44,6 +44,7 @@ from app.models import (
 )
 from app.access import (
     get_or_create_user_by_email,
+    resolve_actor,
     resolve_current_user,
     resolve_user_role,
     verify_workspace_access,
@@ -2754,13 +2755,18 @@ def get_me(
     email = None
     display_name = None
     avatar_url = None
-    if role is not None:
-        user = resolve_current_user(db, authorization)
+    user = resolve_current_user(db, authorization)
+    if user is None and token_access:
+        # Self-hosted token mode: the machine credential speaks for the local
+        # owner account, so the UI shows a name instead of "logged out".
+        user = resolve_actor(db, workspace, x_workspace_token, authorization)
         if user is not None:
-            email = user.email
-            display_name = user.display_name
-            avatar_url = user.avatar_url
-            db.commit()  # persist the lazily created/refreshed User row
+            role = role or "owner"
+    if user is not None:
+        email = user.email
+        display_name = user.display_name
+        avatar_url = user.avatar_url
+        db.commit()  # persist the lazily created/refreshed User row
 
     effective_role = role
     if not authorization and (token_access or open_workspace):
@@ -3002,8 +3008,8 @@ def create_pairing_code(
     ).scalar_one_or_none()
     if not workspace or workspace.status == "deleted":
         return json_response(ResponseCode.NOT_FOUND, "Workspace not found")
-    creator = resolve_current_user(db, authorization)
-    if not creator or not verify_workspace_access(workspace, None, authorization, db=db, min_role="member"):
+    creator = resolve_actor(db, workspace, x_workspace_token, authorization)
+    if not creator:
         return json_response(ResponseCode.FORBIDDEN, "Sign in as a workspace member to connect your device")
 
     from app.models import NodePairingCode
@@ -3012,7 +3018,6 @@ def create_pairing_code(
     code = generate_pairing_code()
     now = datetime.now(timezone.utc)
     expires = now + PAIRING_TTL
-    creator = resolve_current_user(db, authorization)
     db.add(NodePairingCode(
         code=code,
         workspace_id=workspace.id,
@@ -3036,6 +3041,7 @@ def get_pairing_code_status(
     workspace_id: str,
     code: str,
     db: Session = Depends(get_db),
+    x_workspace_token: Optional[str] = Header(None),
     authorization: Optional[str] = Header(None),
 ):
     """Whether a pairing code has been redeemed, and by which device.
@@ -3050,8 +3056,8 @@ def get_pairing_code_status(
     ).scalar_one_or_none()
     if not workspace or workspace.status == "deleted":
         return json_response(ResponseCode.NOT_FOUND, "Workspace not found")
-    user = resolve_current_user(db, authorization)
-    if not user or not verify_workspace_access(workspace, None, authorization, db=db, min_role="member"):
+    user = resolve_actor(db, workspace, x_workspace_token, authorization)
+    if not user:
         return json_response(ResponseCode.FORBIDDEN, "Sign in as a workspace member")
 
     from app.models import NodePairingCode

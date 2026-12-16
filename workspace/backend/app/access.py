@@ -30,6 +30,7 @@ left on its own path for now; enforcement there lands with Phase 3.
 """
 
 import logging
+import os
 import secrets
 import sqlite3
 from datetime import datetime, timezone
@@ -175,6 +176,61 @@ def resolve_current_user(db: Session, authorization: Optional[str]) -> Optional[
     if not claims:
         return None
     return get_or_create_user(db, claims)
+
+
+# Self-hosted fallback: AUTH_MODE=workspace_token has no login provider, so no
+# bearer can ever resolve to a User. When LOCAL_OWNER_EMAIL is set, a caller
+# presenting a workspace token that already passes `verify_workspace_access`
+# (i.e. the fully-trusted machine credential) is attributed to that local
+# owner account instead of being treated as anonymous.
+LOCAL_OWNER_EMAIL = (os.getenv("LOCAL_OWNER_EMAIL") or "").strip().lower()
+LOCAL_OWNER_NAME = (os.getenv("LOCAL_OWNER_NAME") or "").strip()
+
+
+def get_local_owner(db: Session, workspace: Optional[Workspace] = None) -> Optional[User]:
+    """The deployment's stand-in account for token mode.
+
+    Created lazily, given `LOCAL_OWNER_NAME` as its display name, and — when a
+    workspace is passed — made its owner, so downstream role checks
+    (pairing-code redeem, admin UI) accept it. Does NOT commit.
+    """
+    if not LOCAL_OWNER_EMAIL:
+        return None
+    user = get_or_create_user_by_email(db, LOCAL_OWNER_EMAIL)
+    if user is None:
+        return None
+    dirty = False
+    if LOCAL_OWNER_NAME and not user.display_name:
+        user.display_name = LOCAL_OWNER_NAME
+        dirty = True
+    if workspace is not None:
+        _ensure_membership(db, workspace.id, user.id, "owner")
+        dirty = True
+    if dirty:
+        db.flush()
+    return user
+
+
+def resolve_actor(
+    db: Session,
+    workspace: Workspace,
+    token: Optional[str],
+    authorization: Optional[str],
+) -> Optional[User]:
+    """Resolve the acting identity for workspace-scoped write endpoints.
+
+    A real signed-in user wins. Otherwise, if this deployment has configured a
+    local owner and the caller's workspace token is valid for this workspace,
+    the local owner acts on their behalf. Returns None when neither applies.
+    """
+    user = resolve_current_user(db, authorization)
+    if user is not None:
+        return user
+    if not LOCAL_OWNER_EMAIL or not token:
+        return None
+    if not verify_workspace_access(workspace, token, None, db=db):
+        return None
+    return get_local_owner(db, workspace)
 
 
 def get_or_create_user_by_email(db: Session, email: str) -> User:
