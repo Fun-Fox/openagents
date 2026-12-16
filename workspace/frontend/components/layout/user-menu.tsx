@@ -3,10 +3,8 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useRouter } from 'next/navigation';
-import {
-  BookOpen, Check, Compass, EllipsisVertical, KeyRound, LayoutGrid, LogIn, LogOut, Monitor, Moon, Settings, Shield, Sun, User, UserPlus, MessageSquarePlus } from 'lucide-react';
+import { EllipsisVertical, LayoutGrid, LogIn, LogOut, Monitor, Moon, Settings, Shield, Sun, User, UserPlus } from 'lucide-react';
 import { useTheme } from 'next-themes';
-import { toast } from 'sonner';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -28,14 +26,10 @@ import { canAdminister } from '@/components/settings/admin-context';
 import { useWorkspace } from '@/lib/workspace-context';
 import { useOpenAgentsAuth } from '@/lib/openagents-auth-context';
 import { goToCentralLogin, goToCentralLogout } from '@/lib/auth-redirects';
-import { useI18n, useT } from '@/lib/i18n';
-import { docsUrl } from '@/lib/docs-links';
-import { startWorkspaceTour } from '@/lib/workspace-tour';
-import { useIsMobile } from '@/hooks/use-mobile';
+import { useT } from '@/lib/i18n';
 import { currentRouteSearch } from '@/lib/route-search';
 import { LanguageMenuSub } from './language-menu';
 import { HumanAvatar } from '@/components/chat/human-avatar';
-import { FeedbackDialog } from '@/components/feedback/feedback-dialog';
 import { WithTooltip } from '@/components/ui/with-tooltip';
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 
@@ -55,19 +49,15 @@ const THEME_OPTIONS = [
 ] as const;
 
 export function UserMenu({ side, align = 'end', variant = 'icon' }: UserMenuProps = {}) {
-  const { locale } = useI18n();
-  const isMobile = useIsMobile();
   const { workspace, token, currentUser } = useWorkspace();
   const { user, isOpenAgentsDomain, signIn, signOut } = useOpenAgentsAuth();
   const me = useMe(workspace?.slug || workspace?.workspaceId);
   const isAdmin = canAdminister(me);
-  const [showFeedback, setShowFeedback] = useState(false);
   const { theme, setTheme } = useTheme();
   const confirm = useConfirm();
   const router = useRouter();
   const t = useT();
   const [mounted, setMounted] = useState(false);
-  const [tokenCopied, setTokenCopied] = useState(false);
 
   useEffect(() => { setMounted(true); }, []);
 
@@ -81,35 +71,6 @@ export function UserMenu({ side, align = 'end', variant = 'icon' }: UserMenuProp
   const ActiveThemeIcon = activeThemeOption.icon;
 
   const isOwnedByUser = workspace && user && workspace.creatorEmail === user.email;
-
-  const handleCopyToken = async () => {
-    if (!isAdmin) return;
-    if (!token) {
-      toast.error(t('userMenu.tokenMissing'));
-      return;
-    }
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(token);
-      } else {
-        // Fallback for in-app browsers / insecure contexts without the Clipboard API
-        const ta = document.createElement('textarea');
-        ta.value = token;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.focus();
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-      }
-      setTokenCopied(true);
-      toast.success(t('userMenu.tokenCopiedToast'));
-      setTimeout(() => setTokenCopied(false), 2000);
-    } catch {
-      toast.error(t('userMenu.tokenCopyFailed'));
-    }
-  };
 
   // Signing out drops the session on this device — cheap to redo, but not
   // something to trigger from a stray click on a menu item that sits one row
@@ -222,13 +183,6 @@ export function UserMenu({ side, align = 'end', variant = 'icon' }: UserMenuProp
 
           <LanguageMenuSub />
 
-          {isAdmin && token && (
-            <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleCopyToken(); }}>
-              {tokenCopied ? <Check /> : <KeyRound />}
-              {tokenCopied ? t('userMenu.tokenCopied') : t('userMenu.copyToken')}
-            </DropdownMenuItem>
-          )}
-
           {/* Straight to the Members section's invite box — the most common
               admin action gets its own entry. */}
           {isAdmin && (
@@ -240,29 +194,6 @@ export function UserMenu({ side, align = 'end', variant = 'icon' }: UserMenuProp
             >
               <UserPlus />
               {t('userMenu.inviteMembers')}
-            </DropdownMenuItem>
-          )}
-
-          {/* Feedback goes to POST /v1/feedback (stored + forwarded to the
-              team) — the cheapest possible path from an annoyed user to us. */}
-          <DropdownMenuItem onClick={() => setShowFeedback(true)}>
-            <MessageSquarePlus />
-            {t('userMenu.sendFeedback')}
-          </DropdownMenuItem>
-
-          {/* The user guide, opened outside the app (the desktop app hands
-              new windows to the system browser), and the guided tour again. */}
-          <DropdownMenuItem asChild>
-            <a href={docsUrl(locale)} target="_blank" rel="noopener noreferrer">
-              <BookOpen />
-              {t('userMenu.docs')}
-            </a>
-          </DropdownMenuItem>
-          {/* The tour points at the desktop layout's rail; phones have none. */}
-          {!isMobile && (
-            <DropdownMenuItem onClick={startWorkspaceTour}>
-              <Compass />
-              {t('userMenu.tour')}
             </DropdownMenuItem>
           )}
 
@@ -309,7 +240,6 @@ export function UserMenu({ side, align = 'end', variant = 'icon' }: UserMenuProp
           <SidebarMenuItem>{menu}</SidebarMenuItem>
         </SidebarMenu>
       ) : menu}
-      {showFeedback && <FeedbackDialog onClose={() => setShowFeedback(false)} />}
     </>
   );
 }

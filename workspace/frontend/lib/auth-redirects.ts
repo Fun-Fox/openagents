@@ -18,7 +18,12 @@ const INLINE_LOGIN = process.env.NEXT_PUBLIC_INLINE_LOGIN === '1';
 
 function isLocalhost(): boolean {
   if (INLINE_LOGIN) return true;
-  return typeof window !== 'undefined' && window.location.hostname === 'localhost';
+  if (typeof window === 'undefined') return false;
+  // Self-hosted deployments live on their own host (e.g. an intranet IP), which
+  // has no central login to bounce to — treat every non-openagents.org host as
+  // local so sign-in stays on this origin (and the single shared identity applies).
+  const hn = window.location.hostname;
+  return hn === 'localhost' || !hn.endsWith('openagents.org');
 }
 
 /**

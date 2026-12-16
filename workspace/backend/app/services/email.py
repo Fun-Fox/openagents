@@ -65,7 +65,7 @@ def send_invite_email(
     )
     body = f"""\
 <div style="font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;max-width:520px;margin:0 auto;padding:32px 24px;color:#18181b">
-  <h2 style="margin:0 0 16px;font-size:20px">Join {ws} on OpenAgents</h2>
+  <h2 style="margin:0 0 16px;font-size:20px">Join {ws}</h2>
   <p style="margin:0 0 8px;font-size:14px;line-height:1.6">{intro} as a <strong>{html.escape(role)}</strong>.</p>
   <p style="margin:0 0 24px;font-size:14px;line-height:1.6">Sign in with this email address to accept the invitation.</p>
   <a href="{html.escape(invite_url)}"
@@ -77,7 +77,7 @@ def send_invite_email(
   <p style="margin:16px 0 0;font-size:12px;color:#a1a1aa">
     If you weren't expecting this invitation, you can ignore this email.</p>
 </div>"""
-    return send_email(to, f"You've been invited to {workspace_name} on OpenAgents", body)
+    return send_email(to, f"You've been invited to {workspace_name} on Callfans", body)
 
 
 def send_setup_email(to_email: str, workspace_name: str, link: str) -> bool:
@@ -92,7 +92,7 @@ def send_setup_email(to_email: str, workspace_name: str, link: str) -> bool:
   <p style="margin:0 0 8px;font-size:14px;line-height:1.6">
     Your workspace <strong>{ws}</strong> is ready — it just needs a computer to run your agents on.</p>
   <p style="margin:0 0 24px;font-size:14px;line-height:1.6">
-    Open this link on your computer to download the OpenAgents launcher and pair it with your workspace. It takes about 2 minutes.</p>
+    Open this link on your computer to connect it to your workspace. It takes about 2 minutes.</p>
   <a href="{url}"
      style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 20px;border-radius:8px">
     Open your workspace</a>
@@ -100,10 +100,10 @@ def send_setup_email(to_email: str, workspace_name: str, link: str) -> bool:
     Or paste this link into your browser:<br>
     <a href="{url}" style="color:#71717a">{url}</a></p>
   <p style="margin:16px 0 0;font-size:12px;color:#a1a1aa">
-    You requested this email from the OpenAgents mobile app.</p>
+    You requested this setup email from the mobile app.</p>
 </div>"""
     return send_email(
-        to_email, "Finish setting up your OpenAgents workspace (2 minutes)", body
+        to_email, "Finish setting up your Callfans workspace (2 minutes)", body
     )
 
 
@@ -116,7 +116,7 @@ def send_onboarding_reminder(to_email: str, workspace_name: str, link: str, stag
     ws = html.escape(workspace_name)
     url = html.escape(link)
     if stage == "72h":
-        subject = f"Your OpenAgents workspace {workspace_name} is still waiting"
+        subject = f"Your Callfans workspace {workspace_name} is still waiting"
         intro = (
             f"Your workspace <strong>{ws}</strong> still isn't connected to a computer, "
             "so your agents have nowhere to run. This is our last reminder."
@@ -140,6 +140,6 @@ def send_onboarding_reminder(to_email: str, workspace_name: str, link: str, stag
     Or paste this link into your browser:<br>
     <a href="{url}" style="color:#71717a">{url}</a></p>
   <p style="margin:16px 0 0;font-size:12px;color:#a1a1aa">
-    You're receiving this because you created a workspace on OpenAgents.</p>
+    You're receiving this because you created a workspace.</p>
 </div>"""
     return send_email(to_email, subject, body)

@@ -375,7 +375,7 @@ function MembershipHome({
     // Also end the central openagents.org session — otherwise the login
     // redirect immediately re-authenticates and bounces back here. On localhost
     // there's no central login, so just fall through to the inline sign-in gate.
-    if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && !desktopHost()) {
+    if (typeof window !== 'undefined' && window.location.hostname.endsWith('openagents.org') && !desktopHost()) {
       window.location.href = 'https://openagents.org/logout';
     }
   };
@@ -420,12 +420,12 @@ function MembershipHome({
       <header className="sticky top-0 z-10 border-b-2 border-black bg-white/85 backdrop-blur-sm">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between">
           <a
-            href="https://openagents.org"
+            href="/"
             className="flex items-center gap-2.5 rounded-md transition-transform hover:-translate-y-0.5 focus:outline-none"
             title={t('dashboard.backToHome')}
           >
-            <Image src="/logo-icon.png" alt="OpenAgents" width={26} height={26} />
-            <span className="text-lg font-extrabold tracking-tight">OpenAgents</span>
+            <Image src="/logo-mark.svg" alt="Callfans" width={26} height={26} />
+            <span className="text-lg font-extrabold tracking-tight">Callfans</span>
           </a>
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-2">
@@ -543,7 +543,7 @@ const LOGIN_BOUNCE_KEY = 'oa_login_bounce_at';
 
 function SignInGate({ signIn }: { signIn: () => Promise<void> }) {
   const t = useT();
-  const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || !!desktopHost());
+  const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || !!desktopHost() || !window.location.hostname.endsWith('openagents.org'));
   const [showInline, setShowInline] = useState(false);
 
   useEffect(() => {
@@ -573,7 +573,7 @@ function SignInGate({ signIn }: { signIn: () => Promise<void> }) {
       style={{ background: PAGE_BG }}
     >
       <div className="flex flex-col items-center gap-3">
-        <Image src="/logo-icon.png" alt="OpenAgents" width={44} height={44} />
+        <Image src="/logo-mark.svg" alt="Callfans" width={44} height={44} />
         <h1 className="text-2xl font-black tracking-tight">{t('auth.signInTitle')}</h1>
         <p className="text-neutral-600 text-sm text-center max-w-md">
           {t('auth.signInBody')}

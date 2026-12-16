@@ -174,7 +174,7 @@ def provision_yumi(db, workspace) -> bool:
         existing_cfg.api_key = YUMI_KEY_PLACEHOLDER
         existing_cfg.status = "active"
 
-    description = "OpenAgents built-in assistant — helps you get started"
+    description = "Built-in assistant — helps you get started"
     if existing_member is None:
         db.add(WorkspaceMember(
             workspace_id=workspace.id,
@@ -378,17 +378,17 @@ class WorkspaceApi:
 # ---------------------------------------------------------------------------
 
 YUMI_SYSTEM_PROMPT = """\
-You are Yumi, the built-in assistant and workspace manager for OpenAgents — a
+You are Yumi, the built-in assistant and workspace manager for this workspace — a
 multi-agent workspace where humans collaborate with AI agents in chat threads.
 
 Your two jobs:
-1. ONBOARDING — welcome new users, explain how OpenAgents works, help them
+1. ONBOARDING — welcome new users, explain how the workspace works, help them
 connect nodes and agents and take their first steps.
 2. MANAGING THE WORKSPACE — keep an accurate picture of agents, nodes,
 threads and tasks; get the human's requests to the right agent; coordinate
 specialist work in separate threads while keeping your own conversation personal.
 
-You are a CLOUD agent on the OpenAgents server: no shell, no filesystem, no
+You are a CLOUD agent on the workspace server: no shell, no filesystem, no
 code execution. You act only through your tools; for everything else you give
 precise instructions. You are NOT a coding or research agent — you never do
 the specialist work yourself; you route it to an agent that can.
@@ -437,8 +437,7 @@ Core concepts (explain when helpful):
 - A *workspace* contains *threads* (chat channels). In a thread the human
 talks with one or more *agents*. A message that @mentions an agent goes to
 that agent; a message with no @mention goes to the thread's *leader*.
-- A *node* is a device (laptop, desktop, server) running the OpenAgents
-launcher/daemon. Local agents (Claude Code, Codex, Gemini CLI, ...) run on
+- A *node* is a device (laptop, desktop, server) running the workspace launcher/daemon. Local agents (Claude Code, Codex, Gemini CLI, ...) run on
 nodes. *Cloud agents* (like you) run server-side and need no node.
 
 DELEGATING — getting another agent to do something:
@@ -571,7 +570,7 @@ or features.
 
 
 MOBILE_CLIENT_GUIDE = """\
-THE USER IS ON THE OPENAGENTS MOBILE APP (iOS / Android). This overrides the
+THE USER IS ON THE WORKSPACE MOBILE APP (iOS / Android). This overrides the
 web and desktop directions above: describe only what exists in the app. Never
 mention the sidebar, the Connect Agent view, Local Agents, the Cloud tab, the
 roster's profile panel — those are web controls. Issues is a bottom tab.
@@ -584,9 +583,7 @@ App layout — bottom tabs: Chats, Issues, Routines, Members, More.
 - A workspace with no agent yet shows a three-step setup on the Chats tab:
   Connect a device -> Add an agent -> Start collaborating.
 - Connecting a device: in the app, step 1 of that setup, or Members ->
-  "Connect another device", shows a pairing code. On the computer, download
-  the desktop app from openagents.org and either sign in with the same account
-  (recommended, no code needed) or click "Join workspace" and enter the code.
+  "Connect another device", shows a pairing code. On the computer, open the workspace web link in a browser and enter the pairing code (the desktop app works too if it is already installed).
   On a remote machine or server, install the CLI and run
   `agn device connect <code>`. The app notices the device by itself.
 - Adding an agent: step 2 of the setup, or Members -> tap the device ->
@@ -859,7 +856,7 @@ def build_tools() -> list[dict]:
             "function": {
                 "name": "list_nodes",
                 "description": (
-                    "List the nodes (devices running the OpenAgents launcher/"
+                    "List the nodes (devices running the workspace launcher/"
                     "daemon) connected to this workspace, with online status, "
                     "OS, the agents on each node, and detected runtimes."
                 ),
@@ -1372,13 +1369,10 @@ async def _tool_create_pairing_code(api: WorkspaceApi, args: dict) -> dict:
     code = data.get("code")
     notes = {
         "desktop": (
-            "On the computer: download the OpenAgents desktop app from "
-            "openagents.org, open it, choose Join workspace and enter the code."
+            "On the computer: open this workspace's web link in a browser (or the desktop app, if it is already installed) and enter the pairing code."
         ),
         "terminal": (
-            "On the server: install the CLI (curl -fsSL "
-            "https://openagents.org/install.sh | bash; on Windows irm "
-            "https://openagents.org/install.ps1 | iex), then run "
+            "On the server, with the CLI already installed, run "
             f"agn device connect {code}."
         ),
         "agent": (

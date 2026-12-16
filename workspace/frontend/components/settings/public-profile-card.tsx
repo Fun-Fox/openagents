@@ -82,7 +82,7 @@ export function PublicProfileCard({ idToken, displayName }: { idToken: string; d
       : 'Your handle is permanent.';
 
   return (
-    <SettingsCard title="Public profile" description="Your profile page on OpenAgents shows your display name, uploaded photo, handle and bio. Teammates still see your display name in workspaces.">
+    <SettingsCard title="公开资料" description="资料页展示你的显示名称、头像、用户名和简介。队友在工作区里看到的仍是你的显示名称。">
       {profile ? (
         <div className="flex max-w-md flex-col gap-3">
           {url && (

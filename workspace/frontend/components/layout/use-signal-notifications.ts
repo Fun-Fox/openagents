@@ -6,7 +6,7 @@ import { useWorkspace } from '@/lib/workspace-context';
 import { diffNewSignals, issueIdFromSignalChannel, shouldNotify } from '@/lib/signals';
 import { useLayout } from './layout-context';
 
-const NOTIFICATION_ICON = '/android-chrome-192x192.png';
+const NOTIFICATION_ICON = '/logo-mark.svg';
 
 function notificationsSupported(): boolean {
   return typeof window !== 'undefined' && 'Notification' in window;
@@ -93,7 +93,7 @@ export function useSignalNotifications() {
     for (const signal of toAlert) {
       const channel = signal.channelName;
       try {
-        const n = new Notification(signal.title || 'OpenAgents', {
+        const n = new Notification(signal.title || 'Callfans', {
           body: signal.message || '',
           // One live notification per conversation: a repeat replaces it.
           tag: channel || signal.id,
