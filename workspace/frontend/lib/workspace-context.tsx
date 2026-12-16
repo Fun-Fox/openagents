@@ -7,7 +7,7 @@ import { useMe } from '@/hooks/use-me';
 import { ApiError, workspaceApi } from './api';
 import { StopRequestTracker, confirmsStop } from './stop-requests';
 import { useOpenAgentsAuth } from './openagents-auth-context';
-import { generateUserId, getStoredIdentity, storeIdentity } from './identity';
+import { getStoredIdentity, storeIdentity } from './identity';
 import { networkAgentToWorkspaceAgent, networkChannelToSession } from './types';
 import { workLooksStale } from './stale-work';
 import { desktopHost, requestedDesktopThread } from './desktop-host';
@@ -51,8 +51,12 @@ function useWorkspaceIdentity() {
   const { user } = useOpenAgentsAuth();
   const [localIdentity, setLocalIdentity] = useState<WorkspaceIdentity>(() => {
     const stored = typeof window !== 'undefined' ? getStoredIdentity() : null;
-    const id = stored?.id || (typeof window !== 'undefined' ? generateUserId() : '');
-    return { id, name: stored?.name || '', isAuthenticated: false };
+    // No invented id for token-only visitors. A random `user-…` id used to be
+    // minted on every page load (it was only persisted once a name was set),
+    // and any write carrying it registered a new phantom "访客" in the
+    // workspace roster. Unknown identity stays empty until the roster (/me)
+    // supplies the real one.
+    return { id: stored?.id || '', name: stored?.name || '', isAuthenticated: false };
   });
 
   useEffect(() => {
@@ -63,8 +67,9 @@ function useWorkspaceIdentity() {
 
   const setUserName = useCallback((name: string) => {
     setLocalIdentity((prev) => {
-      const id = prev.id || generateUserId();
-      storeIdentity(id, name);
+      // Renaming keeps whatever id we already have; it never mints a new one.
+      const id = prev.id;
+      if (id) storeIdentity(id, name);
       return { id, name, isAuthenticated: false };
     });
   }, []);

@@ -44,6 +44,7 @@ from app.models import (
 )
 from app.access import (
     get_or_create_user_by_email,
+    is_guest_email,
     resolve_actor,
     resolve_current_user,
     resolve_user_role,
@@ -2530,6 +2531,7 @@ def _team_rows(db: Session, workspace_id: str) -> List[dict]:
             "joinedAt": created_at.isoformat() if created_at else None,
         }
         for email, display_name, avatar_url, role, created_at in rows
+        if not is_guest_email(email)
     ]
 
 
@@ -2582,6 +2584,8 @@ def add_team_member(
         return json_response(ResponseCode.FORBIDDEN, "Only an owner or admin can add members")
 
     user = get_or_create_user_by_email(db, body.email)
+    if user is None:
+        return json_response(ResponseCode.BAD_REQUEST, "That is not a person's email address")
     membership = db.execute(
         select(WorkspaceMembership).where(
             WorkspaceMembership.workspace_id == workspace.id,

@@ -8,7 +8,7 @@ FTAR="${2:-/tmp/oa-frontend-nodesktop.tar}"
 DIR="/home/callfans/openagents/src/workspace"
 BASE="http://127.0.0.1:8088"
 HOSTPORT="172.25.0.30"
-NEW_BUILD="9GDsYl14o9x_ui9PXneI9"
+NEW_BUILD="p97Uq__nzyiX1fpSxZtUb"
 TOKEN="oBfweVGdiYUD40MOVSaxCT9_9GkXjeVgLOYWeIQh6Fs"
 WS="85a39a2d-dff4-4f86-9015-01ffbf9fbdc5"
 SLUG="445b9b0d"
@@ -68,10 +68,12 @@ echo
 echo "==> 清理历史「访客」账号（匿名 user-* 用户，含其成员行/会话）"
 docker compose -f docker-compose.selfhost.yml exec -T db psql -U postgres -d openagents_workspace -v ON_ERROR_STOP=1 <<SQL
 \echo '删除前：'
-SELECT id, email, display_name FROM users WHERE email ~ '^user-[0-9]+' OR display_name = '访客';
-DELETE FROM users WHERE email ~ '^user-[0-9]+' OR display_name = '访客';
+SELECT id, email, display_name FROM users WHERE email ~ '^user-[0-9]{10,}-' OR display_name = '访客';
+DELETE FROM users WHERE email ~ '^user-[0-9]{10,}-' OR display_name = '访客';
+DELETE FROM workspace_collaborators WHERE email ~ '^user-[0-9]{10,}-';
+DELETE FROM channel_human_members WHERE user_email ~ '^user-[0-9]{10,}-';
 \echo '删除后（应为空）：'
-SELECT id, email, display_name FROM users WHERE email ~ '^user-[0-9]+' OR display_name = '访客';
+SELECT id, email, display_name FROM users WHERE email ~ '^user-[0-9]{10,}-' OR display_name = '访客';
 \echo '工作区现有成员：'
 SELECT u.email, u.display_name, m.role FROM workspace_memberships m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = '${WS}';
 SQL
