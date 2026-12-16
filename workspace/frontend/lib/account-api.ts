@@ -23,12 +23,20 @@ export interface AccountWorkspace {
   untouched?: boolean | null;
 }
 
-async function bearerFetch<T>(path: string, idToken: string, options: RequestInit = {}): Promise<T> {
+async function bearerFetch<T>(
+  path: string,
+  idToken: string,
+  options: RequestInit = {},
+  workspaceToken?: string,
+): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
+      // Token-only sessions (self-hosted, no sign-in provider) act as the
+      // workspace's local owner instead of a Firebase identity.
+      ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+      ...(workspaceToken ? { 'X-Workspace-Token': workspaceToken } : {}),
       ...options.headers,
     },
   });
@@ -126,18 +134,22 @@ export interface HubApiKey { id: string; name: string; prefix: string; created_a
 export interface HubConnectedApp { id: string; client_id: string; name: string; connected_at: string | null; last_used_at: string | null }
 export interface HubCredentials { api_keys: HubApiKey[]; connected_apps: HubConnectedApp[]; mcp_url: string; docs_url: string; skill_url: string }
 
-export function listHubCredentials(idToken: string): Promise<HubCredentials> {
-  return bearerFetch<HubCredentials>('/v1/account/hub-credentials', idToken);
+export function listHubCredentials(idToken: string, workspaceToken?: string): Promise<HubCredentials> {
+  return bearerFetch<HubCredentials>('/v1/account/hub-credentials', idToken, {}, workspaceToken);
 }
 
 /** The raw key is returned once, here, and never again. `replace` regenerates: older keys stop working. */
-export function createHubApiKey(idToken: string, options: { name?: string; replace?: boolean } = {}): Promise<HubApiKey & { key: string }> {
-  return bearerFetch('/v1/account/api-keys', idToken, { method: 'POST', body: JSON.stringify(options) });
+export function createHubApiKey(
+  idToken: string,
+  options: { name?: string; replace?: boolean } = {},
+  workspaceToken?: string,
+): Promise<HubApiKey & { key: string }> {
+  return bearerFetch('/v1/account/api-keys', idToken, { method: 'POST', body: JSON.stringify(options) }, workspaceToken);
 }
 
 /** Revoke a key, or disconnect an app (every token it holds). */
-export function revokeHubCredential(idToken: string, id: string): Promise<{ revoked: boolean }> {
-  return bearerFetch(`/v1/account/hub-credentials/${encodeURIComponent(id)}`, idToken, { method: 'DELETE' });
+export function revokeHubCredential(idToken: string, id: string, workspaceToken?: string): Promise<{ revoked: boolean }> {
+  return bearerFetch(`/v1/account/hub-credentials/${encodeURIComponent(id)}`, idToken, { method: 'DELETE' }, workspaceToken);
 }
 
 export interface OAuthApproval { client_id: string; redirect_uri: string; code_challenge: string; code_challenge_method: string; state?: string; approve: boolean }
