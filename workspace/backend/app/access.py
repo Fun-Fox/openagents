@@ -234,7 +234,11 @@ def _resolve_local_owner_from_request(db: Session) -> Optional[User]:
 # (i.e. the fully-trusted machine credential) is attributed to that local
 # owner account instead of being treated as anonymous.
 LOCAL_OWNER_EMAIL = (os.getenv("LOCAL_OWNER_EMAIL") or "").strip().lower()
-LOCAL_OWNER_NAME = (os.getenv("LOCAL_OWNER_NAME") or "").strip()
+# The stand-in account people see in the member list, thread owners and the
+# sidebar. Self-hosted deployments are a PoC team with one shared login, so the
+# default reads as a role rather than a product name.
+DEFAULT_LOCAL_OWNER_NAME = "PoC Leader"
+LOCAL_OWNER_NAME = (os.getenv("LOCAL_OWNER_NAME") or DEFAULT_LOCAL_OWNER_NAME).strip()
 
 
 def get_local_owner(db: Session, workspace: Optional[Workspace] = None) -> Optional[User]:
