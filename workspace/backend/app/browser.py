@@ -15,6 +15,7 @@ from typing import Optional
 
 import httpx
 
+from app import browser_stealth as stealth
 from app.browser_creds import redact
 from app.browser_egress import DENY_MARKER_HEADER, EgressPolicyProxy
 from app.net_security import UnsafeURLError, validate_public_url
@@ -119,6 +120,7 @@ class BrowserManager:
         self._live_urls: dict = {}       # tab_id -> Browser Fabric share URL
         self._tab_keys: dict = {}        # tab_id -> per-workspace BF API key
         self._egress_proxy = None        # EgressPolicyProxy (local mode only)
+        self._local_context = None       # hardened shared context (local mode only)
 
     @classmethod
     def get(cls) -> "BrowserManager":
@@ -213,6 +215,19 @@ class BrowserManager:
             await self._egress_proxy.start()
         return self._egress_proxy
 
+    async def _local_page(self):
+        """A page in the shared hardened context.
+
+        One context for all local tabs mirrors an ordinary browser profile:
+        cookies and storage are shared (so a human who solves a challenge once
+        keeps the session), and the fingerprint options below are applied to
+        every tab instead of only the first.
+        """
+        await self._ensure_local_browser()
+        if self._local_context is None or self._local_context.is_closed():
+            self._local_context = await self._browser.new_context(**stealth.context_options())
+            await self._local_context.add_init_script(stealth.INIT_SCRIPT)
+        return await self._local_context.new_page()
     async def _ensure_local_browser(self):
         if self._browser and self._browser.is_connected():
             return
@@ -222,11 +237,27 @@ class BrowserManager:
         # defaults it to False and injects --no-sandbox itself, so merely
         # leaving that flag out of `args` would keep the sandbox off while
         # looking like it had been enabled.
-        self._browser = await self._playwright.chromium.launch(
-            headless=True,
-            args=list(proxy.chromium_args()),
+        headless = os.environ.get("BROWSER_HEADLESS", "0").lower() in ("1", "true", "yes")
+        # Headed under Xvfb (see entrypoint.sh): bot protection treats a real
+        # window far better than a headless one, and these flags keep the
+        # browser from announcing itself. BROWSER_HEADLESS=1 keeps the old
+        # behaviour for hosts without a display.
+        launch_kwargs = dict(
+            headless=headless,
+            args=list(proxy.chromium_args()) + stealth.LAUNCH_ARGS,
+            ignore_default_args=stealth.IGNORE_DEFAULT_ARGS,
             chromium_sandbox=BROWSER_SANDBOX,
         )
+        try:
+            self._browser = await self._playwright.chromium.launch(**launch_kwargs)
+        except Exception as e:
+            if headless:
+                raise
+            logger.warning("Headed Chromium failed (%s); retrying headless", e)
+            launch_kwargs["headless"] = True
+            self._browser = await self._playwright.chromium.launch(**launch_kwargs)
+        # A new browser process needs a fresh context; the old one died with it.
+        self._local_context = None
 
     # ------------------------------------------------------------------
     # Public API
@@ -329,7 +360,7 @@ class BrowserManager:
             # Local mode
             async with self._global_lock:
                 await self._ensure_local_browser()
-                page = await self._browser.new_page()
+                page = await self._local_page()
                 self._pages[tab_id] = page
 
             warnings = []
@@ -645,7 +676,7 @@ class BrowserManager:
         else:
             async with self._global_lock:
                 await self._ensure_local_browser()
-                page = await self._browser.new_page()
+                page = await self._local_page()
 
             # A policy denial arrives as an ordinary 403 and page.goto() does
             # not raise on HTTP error status, so without this the refusal page
