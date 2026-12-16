@@ -389,10 +389,18 @@ export function WorkspaceProvider({
   const me = useMe(apiReady ? workspaceId : null);
   const currentUser = useMemo<WorkspaceIdentity>(() => {
     const rosterName = (me?.displayName || '').trim();
-    if (!identityUser.isAuthenticated || !rosterName) return identityUser;
+    const rosterEmail = (me?.email || '').trim();
+    // Token-only (self-hosted, no Firebase) sessions have no sign-in name at
+    // all. Adopt the roster identity the workspace reports so the sidebar,
+    // presence and "(you)" labels show the member instead of "访客".
+    if (!identityUser.isAuthenticated) {
+      if (!rosterName) return identityUser;
+      return { ...identityUser, id: rosterEmail || identityUser.id, name: rosterName };
+    }
+    if (!rosterName) return identityUser;
     if (identityUser.name && identityUser.name !== identityUser.id && !identityUser.name.includes('@')) return identityUser;
     return { ...identityUser, name: rosterName };
-  }, [identityUser, me?.displayName]);
+  }, [identityUser, me?.displayName, me?.email]);
   const currentUserRef = useRef(currentUser);
   // Threads this person hid on this device: off the list, so off its unread counts too.
   const { hidden: hiddenThreads } = useHiddenThreads(workspace?.workspaceId || '', currentUser.id);
