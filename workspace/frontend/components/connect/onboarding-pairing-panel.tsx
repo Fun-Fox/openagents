@@ -4,7 +4,7 @@ import type { DeviceSetupMethod } from '@/components/layout/layout-context';
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Info, RefreshCw } from 'lucide-react';
 import { AgentJoinInstruction } from '@/components/connect/agent-join-instruction';
-import { OnboardingSetupMethod } from '@/components/connect/onboarding-setup-method';
+import { HIDDEN_SETUP_METHODS, OnboardingSetupMethod } from '@/components/connect/onboarding-setup-method';
 import { TerminalCopyButton } from '@/components/connect/terminal-copy-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -19,6 +19,11 @@ import { Spinner } from '@/components/ui/spinner';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
 type Shell = 'unix' | 'powershell' | 'cmd';
+
+/** A method without a card in the chooser (desktop app, third-party agent) opens the command line instead. */
+function offeredMethod(method: DeviceSetupMethod | undefined): DeviceSetupMethod {
+  return method && !HIDDEN_SETUP_METHODS.includes(method) ? method : 'terminal';
+}
 
 function SetupCommand({ command, disabled = false }: { command: string; disabled?: boolean }) {
   const t = useT();
@@ -54,14 +59,14 @@ export function OnboardingPairingPanel({ pairing, onDismiss, onRegenerate, regen
 }) {
   const t = useT();
   const isMobile = useIsMobileDevice();
-  const [method, setMethod] = useState<DeviceSetupMethod>(methodRequest?.method ?? 'terminal');
+  const [method, setMethod] = useState<DeviceSetupMethod>(offeredMethod(methodRequest?.method));
   // Whether the picked method's steps are unfolded; any new pick or request reopens them.
   const [detailsOpen, setDetailsOpen] = useState(true);
   const appliedMethodRequest = useRef(methodRequest);
   useEffect(() => {
     if (methodRequest && methodRequest !== appliedMethodRequest.current) {
       appliedMethodRequest.current = methodRequest;
-      setMethod(methodRequest.method);
+      setMethod(offeredMethod(methodRequest.method));
       setDetailsOpen(true);
     }
   }, [methodRequest]);
