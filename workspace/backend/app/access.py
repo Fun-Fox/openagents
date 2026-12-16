@@ -31,6 +31,7 @@ left on its own path for now; enforcement there lands with Phase 3.
 
 import logging
 import os
+import re
 import secrets
 import sqlite3
 from contextvars import ContextVar
@@ -51,6 +52,17 @@ logger = logging.getLogger(__name__)
 # Role hierarchy, highest to lowest. Token/machine access is treated as
 # owner-equivalent for min-role checks (fully trusted credential).
 ROLE_RANK = {"guest": 0, "viewer": 1, "member": 2, "admin": 3, "owner": 4}
+
+# The anonymous web client used to mint `user-<epoch ms>-<rand>` as its id and
+# send it as an email. Such ids are not people: they must never become Users,
+# never get a membership, and never show up in the roster.
+_GUEST_EMAIL_RE = re.compile(r"^user-\d{10,}-[a-z0-9]{4,}$")
+
+
+def is_guest_email(email: Optional[str]) -> bool:
+    """True for a client-invented anonymous id (`user-1797....-ab12cd3`)."""
+    return bool(email) and bool(_GUEST_EMAIL_RE.match((email or "").strip().lower()))
+
 
 
 def _now() -> datetime:
@@ -278,8 +290,14 @@ def get_or_create_user_by_email(db: Session, email: str) -> User:
     who hasn't logged in yet. The row starts with no provider uid; it's
     backfilled by get_or_create_user the first time they actually sign in.
     Does NOT commit.
+
+    Returns None for a client-invented guest id (`user-<ms>-<rand>`, minted by
+    the anonymous web client): those are not people, and turning one into a
+    User puts a phantom "访客" in the roster that nobody can remove.
     """
     email = email.strip().lower()
+    if is_guest_email(email):
+        return None
     user = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
     if user is None:
         user, _created = _insert_user_or_get_winner(db, User(email=email))
