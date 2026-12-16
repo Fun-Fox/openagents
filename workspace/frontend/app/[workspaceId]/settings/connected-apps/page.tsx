@@ -20,7 +20,7 @@ import {
 } from '@/lib/account-api';
 import { useOpenAgentsAuth } from '@/lib/openagents-auth-context';
 import { goToCentralLogin } from '@/lib/auth-redirects';
-import { useWorkspace } from '@/lib/workspace-context';
+import { useAdminSettings } from '@/components/settings/admin-context';
 import { useT } from '@/lib/i18n';
 
 /** The apps people connect from, in the order the picker shows them. */
@@ -50,8 +50,8 @@ export default function ConnectedAppsPage() {
   const { user, idToken, loading: authLoading, signIn } = useOpenAgentsAuth();
   // Self-hosted deployments run on the workspace token alone; the backend then
   // treats the caller as the workspace's local owner, so keys work without a
-  // sign-in provider.
-  const { token: workspaceToken } = useWorkspace();
+  // sign-in provider. The settings layout resolves that token for us.
+  const { token: workspaceToken } = useAdminSettings();
   const [data, setData] = useState<HubCredentials | null>(null);
   const [app, setApp] = useState<HubAppId>('chatgpt');
   const [busy, setBusy] = useState(false);

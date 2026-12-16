@@ -15,8 +15,7 @@ import {
   getAccountProfile, updateAccountProfile, type AccountProfile,
 } from '@/lib/account-api';
 import { useOpenAgentsAuth } from '@/lib/openagents-auth-context';
-import { useMe } from '@/hooks/use-me';
-import { useWorkspace } from '@/lib/workspace-context';
+import { useAdminSettings } from '@/components/settings/admin-context';
 import { useT } from '@/lib/i18n';
 
 const AVATAR_SIZE = 256;
@@ -52,8 +51,9 @@ type Part = 'avatar' | 'name';
 export default function ProfileSettingsPage() {
   const t = useT();
   const { user, idToken, loading: authLoading } = useOpenAgentsAuth();
-  const { workspace } = useWorkspace();
-  const me = useMe(workspace?.slug || workspace?.workspaceId || null);
+  // The settings layout resolves the caller's workspace identity (token mode
+  // included), so the read-only card has something to show.
+  const { me } = useAdminSettings();
   const fileInput = useRef<HTMLInputElement>(null);
 
   const [profile, setProfile] = useState<AccountProfile | null>(null);
