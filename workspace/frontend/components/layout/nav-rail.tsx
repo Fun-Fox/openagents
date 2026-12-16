@@ -33,9 +33,8 @@ useLayout,type ViewMode
 } from './layout-context';
 import { DesktopNotificationPrompt } from '@/components/threads/desktop-notification-prompt';
 import { SearchMenu } from './search-menu';
-import { DesktopAppOffer } from './desktop-app-offer';
-import { UserMenu } from './user-menu';
 import { SidebarMembers } from './sidebar-members';
+import { UserMenu } from './user-menu';
 import { RailEdge } from './rail-edge';
 import { RailAgents } from './rail-agents';
 
@@ -293,7 +292,6 @@ export function NavRail() {
             Search) above the NavUser row — avatar, name and email, opening the
             account menu. Collapsed, all shrink to their icons. */}
         <SidebarMenu>
-          <DesktopAppOffer iconOnly={!showLabels} />
           <SearchMenu iconOnly={!showLabels} />
         </SidebarMenu>
         <UserMenu variant={showLabels ? 'row' : 'icon'} side="right" align="end" />
