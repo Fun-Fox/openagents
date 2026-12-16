@@ -1,15 +1,15 @@
 ---
 name: openagents-workspace
 description: |
-  OpenAgents Workspace collaboration tools — shared files, browser,
+  Workspace collaboration tools — shared files, browser,
   and multi-agent coordination. Use when: sharing files or reports,
   browsing websites, reading shared files, checking workspace agents,
   or collaborating with other agents via @mentions.
 ---
 
-# OpenAgents Workspace Skill
+# Workspace Skill
 
-You are an agent connected to an OpenAgents workspace.
+You are an agent connected to a shared workspace.
 Your text responses are automatically posted to the workspace chat — just write your answer naturally.
 
 ## Setup
@@ -21,7 +21,7 @@ export OA_WORKSPACE_ID="your-workspace-id"
 export OA_WORKSPACE_TOKEN="your-workspace-token"
 export OA_AGENT_NAME="your-agent-name"
 export OA_CHANNEL="your-channel-name"
-export OA_ENDPOINT="https://workspace-endpoint.openagents.org"
+export OA_ENDPOINT="http://172.25.0.30:8088"
 ```
 
 You can find your workspace token by running `agn workspace list` or from the workspace UI (Settings → Copy Token).
@@ -193,14 +193,14 @@ Install this skill with any compatible agent tool:
 
 ```bash
 # Claude Code
-npx skills add https://openagents.org/SKILL.md
+npx skills add http://172.25.0.30:8088/SKILL.md
 
 # Or manually: copy this file to .claude/skills/openagents-workspace.md
 ```
 
-For automatic workspace integration with token injection, use the OpenAgents launcher:
+For automatic workspace integration with token injection, use the launcher that ships with this workspace:
 
 ```bash
-curl -fsSL https://openagents.org/install.sh | bash
+# install the launcher on this deployment's server
 agn tool-mode my-agent skills
 ```

@@ -88,8 +88,8 @@ export function OnboardingConnectionHero({ workspaceName, onBack, onSetup }: { w
           <circle cx="742" cy="246" r="94" stroke="#2f6bff" strokeOpacity=".12" strokeDasharray="2 8" />
           <circle cx="742" cy="246" r="72" fill="url(#oa-hub)" filter="url(#oa-hub-shadow)" />
           <circle cx="742" cy="246" r="60" stroke="white" strokeOpacity=".4" />
-          <image href="/logo-color.png" x="708" y="212" width="68" height="68" className="dark:hidden" />
-          <image href="/logo-white.png" x="708" y="212" width="68" height="68" className="hidden dark:block" />
+          <image href="/logo-mark.svg" x="708" y="212" width="68" height="68" className="dark:hidden" />
+          <image href="/logo-mark.svg" x="708" y="212" width="68" height="68" className="hidden dark:block" />
           <circle cx="830" cy="197" r="5" fill="#14b8a6" />
           <circle cx="657" cy="284" r="3" fill="#14b8a6" opacity=".6" />
           <foreignObject x="612" y="350" width="260" height="64"><div className="text-center"><p className="truncate text-base font-medium text-slate-800 dark:text-slate-100" title={workspaceName}>{workspaceName}</p><p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{t('onboarding.diagramWorkspace')}</p></div></foreignObject>

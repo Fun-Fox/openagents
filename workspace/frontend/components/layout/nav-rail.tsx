@@ -1,5 +1,5 @@
 'use client';
-import { useOnboardingSurface, useDismissOnboarding, useWelcomeSurface, useWelcomeNavigation, useOpenConnect } from './onboarding-surface';
+import { useOnboardingSurface, useDismissOnboarding, useWelcomeSurface, useOpenConnect } from './onboarding-surface';
 import { ConnectAgentButton } from './connect-agent-button';
 import * as React from 'react';
 import Image from 'next/image';
@@ -111,7 +111,6 @@ export function NavRail() {
 
   const onboarding = useOnboardingSurface();
   const welcome = useWelcomeSurface();
-  const welcomeNavigation = useWelcomeNavigation();
   const openConnect = useOpenConnect();
   const dismissOnboarding = useDismissOnboarding();
   const isConnectActive = !welcome && (onboarding || viewMode === 'connect');
@@ -151,14 +150,14 @@ export function NavRail() {
             title={workspaceLabel}
           >
             <Image
-              src="/logo-black.png"
+              src="/logo-mark.svg"
               alt=""
               width={20}
               height={20}
               className="size-full object-contain dark:hidden"
             />
             <Image
-              src="/logo-white.png"
+              src="/logo-mark.svg"
               alt=""
               width={20}
               height={20}
@@ -231,15 +230,6 @@ export function NavRail() {
           {showLabels && <SidebarGroupLabel className="px-2">{t('nav.collaboration')}</SidebarGroupLabel>}
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
-              {welcomeNavigation.available && (
-                <SidebarMenuItem>
-                  <SidebarMenuButton isActive={welcome} aria-current={welcome ? 'page' : undefined} aria-label={t('nav.welcome')}
-                    tooltip={{ children: t('nav.welcome'), hidden: showLabels }}
-                    className={cn(!showLabels && 'justify-center!')} onClick={() => welcomeNavigation.open ? welcomeNavigation.open() : openView('connect')}>
-                    <Sparkles />{showLabels && <span>{t('nav.welcome')}</span>}
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              )}
               {navItems.filter((item) => item.mode !== 'agents' || workspace?.settings?.services_enabled === true).map((item) => (
                 <SidebarMenuItem key={item.mode} data-tour={`view-${item.mode}`}>
                   <SidebarMenuButton

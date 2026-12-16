@@ -13,10 +13,20 @@ RUN (sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debi
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt -i https://mirrors.aliyun.com/pypi/simple/
 
-# Production uses Browser Fabric (cloud) via BROWSERFABRIC_API_KEY — all
-# browser operations are proxied via REST API, no local Chromium needed.
-# For local-browser dev mode, install playwright and run
-# `playwright install chromium`.
+# Production uses Browser Fabric (cloud) via BROWSERFABRIC_API_KEY. Without a
+# key the backend falls back to a LOCAL Playwright Chromium (app/browser.py,
+# `_ensure_local_browser`), which is what a self-hosted deployment uses — so
+# the browser and its shared libraries have to be in the image. Chromium comes
+# from the npmmirror binary mirror; CJK fonts are installed because otherwise
+# every Chinese page renders as boxes.
+ENV PLAYWRIGHT_DOWNLOAD_HOST=https://cdn.npmmirror.com/binaries/playwright
+RUN (sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true) \
+    && (sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list 2>/dev/null || true) \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends fonts-noto-cjk libatomic1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && playwright install --with-deps chromium \
+    && rm -rf /var/lib/apt/lists/*
 
 # Copy application code
 COPY . .

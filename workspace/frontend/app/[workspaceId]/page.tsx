@@ -24,17 +24,17 @@ function WorkspaceLoadingSplash() {
     <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-background">
       <div className="flex flex-col items-center gap-5">
         <img
-          src="/logo-icon.png"
-          alt="OpenAgents"
+          src="/logo-mark.svg"
+          alt="Callfans"
           className="size-16 animate-[pulse_2s_ease-in-out_infinite] dark:hidden"
         />
         <img
-          src="/logo-white.png"
-          alt="OpenAgents"
+          src="/logo-mark.svg"
+          alt="Callfans"
           className="size-16 animate-[pulse_2s_ease-in-out_infinite] hidden dark:block"
         />
         <div className="text-center">
-          <h1 className="text-xl font-semibold tracking-tight">OpenAgents</h1>
+          <h1 className="text-xl font-semibold tracking-tight">Callfans</h1>
           <p className="text-sm text-muted-foreground mt-0.5">{t('workspaceGate.workspace')}</p>
         </div>
       </div>

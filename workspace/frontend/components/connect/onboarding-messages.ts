@@ -6,7 +6,7 @@ export const ONBOARDING_LANGUAGE_NAMES: Record<OnboardingLocale, string> = { 'en
 export const onboardingMessages = {
   language: ["Language", "语言", "Idioma", "Langue", "言語"],
   automatic: ["Automatic", "自动", "Automático", "Automatique", "自動"],
-  backIntro: ["OpenAgents — back to the introduction", "OpenAgents — 返回介绍", "OpenAgents — volver a la introducción", "OpenAgents — retour à la présentation", "OpenAgents — 紹介の最初に戻る"],
+  backIntro: ["Callfans — back to the introduction", "Callfans — 返回介绍", "Callfans — volver a la introducción", "Callfans — retour à la présentation", "Callfans — 紹介の最初に戻る"],
   skip: ["Skip tutorial", "跳过教程", "Omitir tutorial", "Passer le tutoriel", "チュートリアルをスキップ"],
   progress: ["Introduction progress: {percent} percent", "介绍进度：{percent}%", "Progreso de la introducción: {percent} por ciento", "Progression de la présentation : {percent} pour cent", "紹介の進み具合：{percent}%"],
   chapters: ["Introduction chapters", "介绍章节", "Secciones de la introducción", "Chapitres de la présentation", "紹介のチャプター"],
@@ -117,7 +117,7 @@ export const onboardingMessages = {
   message: ["Message…", "发送消息…", "Mensaje…", "Message…", "メッセージ…"],
   mentionHint: ["(use @ to mention people, agents or knowledge)", "（使用 @ 提及成员、智能体或知识）", "(usa @ para mencionar personas, agentes o conocimientos)", "(utilisez @ pour mentionner des personnes, agents ou connaissances)", "（@ で人・エージェント・ナレッジを指定）"],
   workspaceLabel: ["THE WORKSPACE, WITH A LITTLE CONTEXT", "让工作空间，多一点默契", "TU ESPACIO, CON UN POCO DE CONTEXTO", "VOTRE ESPACE, AVEC UN PEU DE CONTEXTE", "コンテキストがつながるワークスペース"],
-  workspaceAlt: ["An OpenAgents workspace with shared launch knowledge, project files, and a conversation referencing the same brief.", "OpenAgents 工作空间，包含共享的发布知识、项目文件，以及引用同一份简报的对话。", "Un espacio de OpenAgents con conocimientos del lanzamiento, archivos y una conversación que usa el mismo resumen.", "Un espace OpenAgents avec des connaissances de lancement partagées, des fichiers et une conversation liée au même brief.", "公開に向けたナレッジ、ファイル、同じブリーフを参照する会話がある OpenAgents の画面。"],
+  workspaceAlt: ["An Callfans workspace with shared launch knowledge, project files, and a conversation referencing the same brief.", "Callfans 工作空间，包含共享的发布知识、项目文件，以及引用同一份简报的对话。", "Un espacio de Callfans con conocimientos del lanzamiento, archivos y una conversación que usa el mismo resumen.", "Un espace Callfans avec des connaissances de lancement partagées, des fichiers et une conversation liée au même brief.", "公開に向けたナレッジ、ファイル、同じブリーフを参照する会話がある Callfans の画面。"],
   acme: ["Acme workspace", "Acme 工作空间", "Espacio Acme", "Espace Acme", "Acme ワークスペース"],
   manageAgents: ["Manage agents", "管理智能体", "Gestionar agentes", "Gérer les agents", "エージェントを管理"],
   collaboration: ["Collaboration", "协作", "Colaboración", "Collaboration", "コラボレーション"],
