@@ -216,38 +216,52 @@ class BrowserManager:
         return self._egress_proxy
 
     async def _local_page(self):
-        """A page in the shared hardened context.
-
-        One context for all local tabs mirrors an ordinary browser profile:
-        cookies and storage are shared (so a human who solves a challenge once
-        keeps the session), and the fingerprint options below are applied to
-        every tab instead of only the first.
-        """
+        """A page in the shared hardened context."""
         await self._ensure_local_browser()
         if self._local_context is None or self._local_context.is_closed():
             self._local_context = await self._browser.new_context(**stealth.context_options())
             await self._local_context.add_init_script(stealth.INIT_SCRIPT)
         return await self._local_context.new_page()
+
     async def _ensure_local_browser(self):
-        if self._browser and self._browser.is_connected():
+        if self._local_context is not None and not self._local_context.is_closed():
+            return
+        if self._browser is not None and self._browser.is_connected():
             return
         await self._ensure_playwright()
         proxy = await self._ensure_egress_proxy()
-        # chromium_sandbox is the switch that actually decides this: Playwright
-        # defaults it to False and injects --no-sandbox itself, so merely
-        # leaving that flag out of `args` would keep the sandbox off while
-        # looking like it had been enabled.
-        headless = os.environ.get("BROWSER_HEADLESS", "0").lower() in ("1", "true", "yes")
         # Headed under Xvfb (see entrypoint.sh): bot protection treats a real
         # window far better than a headless one, and these flags keep the
         # browser from announcing itself. BROWSER_HEADLESS=1 keeps the old
         # behaviour for hosts without a display.
+        headless = os.environ.get("BROWSER_HEADLESS", "0").lower() in ("1", "true", "yes")
+        # chromium_sandbox is the switch that actually decides this: Playwright
+        # defaults it to False and injects --no-sandbox itself, so merely
+        # leaving that flag out of `args` would keep the sandbox off while
+        # looking like it had been enabled.
         launch_kwargs = dict(
             headless=headless,
             args=list(proxy.chromium_args()) + stealth.LAUNCH_ARGS,
             ignore_default_args=stealth.IGNORE_DEFAULT_ARGS,
             chromium_sandbox=BROWSER_SANDBOX,
         )
+
+        # A persistent profile keeps cookies, storage and cache across restarts,
+        # so repeat visits look like a returning user instead of a cold one.
+        profile = stealth.profile_dir()
+        if profile:
+            try:
+                self._local_context = await self._playwright.chromium.launch_persistent_context(
+                    profile, **stealth.context_options(), **launch_kwargs,
+                )
+                await self._local_context.add_init_script(stealth.INIT_SCRIPT)
+                self._browser = self._local_context.browser
+                logger.info("Local browser using persistent profile %s", profile)
+                return
+            except Exception as e:
+                logger.warning("Persistent profile unusable (%s); using a clean context", e)
+                self._local_context = None
+
         try:
             self._browser = await self._playwright.chromium.launch(**launch_kwargs)
         except Exception as e:

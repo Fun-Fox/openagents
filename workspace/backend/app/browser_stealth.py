@@ -4,26 +4,29 @@ Self-hosted deployments render pages with a Chromium inside the backend
 container instead of BrowserFabric's managed fleet. Out of the box that
 browser is easy to tell apart from a real one: `HeadlessChrome` in the UA,
 `navigator.webdriver === true`, no `window.chrome`, no plugins, an empty
-language list, a software-only WebGL renderer. Sites with bot protection
-(Baidu's slider, so far the common one on this deployment) turn that into a
-challenge page within one request.
+language list, a SwiftShader WebGL renderer, and a `userAgentData` still
+reporting the container's Linux platform.
 
 This module collects what has to change:
 
-* `LAUNCH_ARGS` / `IGNORE_DEFAULT_ARGS` — kill the automation switch and the
-  `--enable-automation` infobar Playwright passes by default.
-* `CONTEXT_OPTIONS` — a plausible desktop UA, viewport, locale, timezone and
+* `LAUNCH_ARGS` / `IGNORE_DEFAULT_ARGS` — kill the automation switch, the
+  `--enable-automation` infobar, and WebRTC's local-IP leak.
+* `context_options()` — a plausible desktop UA, viewport, locale, timezone and
   Accept-Language, so the JS-visible and header-visible stories agree.
-* `INIT_SCRIPT` — runs before any page script and patches the properties
-  detection scripts read.
+* `INIT_SCRIPT` — runs before any page script and patches what detection
+  scripts read. It must stay *internally consistent*: UA, Client Hints,
+  `userAgentData`, platform and WebGL all describe the same Windows machine,
+  because a mismatch is itself the anomaly.
+* `profile_dir()` — an optional persistent profile, so cookies and storage
+  survive a container restart like a real installation.
 
-It is best-effort, not a guarantee: a site that wants to challenge can still
-challenge. What it buys is that the browser no longer *announces* itself, so
-the common passive checks pass and a human can take over the tab when a slider
-does appear.
+It is best-effort, not a guarantee: a site that wants to challenge still can.
+What this buys is that the browser no longer *announces* itself, so passive
+checks pass and a human can take over when a slider does appear.
 """
 
 import os
+import tempfile
 
 # Playwright injects --enable-automation itself; keeping it would leave the
 # "controlled by automated software" banner and the webdriver flag in place.
@@ -43,20 +46,30 @@ LAUNCH_ARGS = [
     # Containers usually cap /dev/shm at 64 MB; without this Chromium crashes
     # on image-heavy pages.
     "--disable-dev-shm-usage",
+    # WebRTC would otherwise advertise the container's private IP over UDP,
+    # which both leaks the host and contradicts the proxy the traffic uses.
+    "--webrtc-ip-handling-policy=disable_non_proxied_udp",
+    # Headless/offscreen rendering defaults to a different colour profile.
+    "--force-color-profile=srgb",
+    # Occlusion calcs and the translate bubble are desktop-browser noise that
+    # shows up oddly under Xvfb.
+    "--disable-features=CalculateNativeWinOcclusion,Translate",
+    "--no-pings",
 ]
+
+CHROME_MAJOR = "160"
 
 
 def user_agent() -> str:
     """A current stable desktop Chrome on Windows.
 
-    Kept in one place: the UA string, the `sec-ch-ua` hints and the platform
-    values exposed to JS all have to describe the same machine, or the spoof is
-    itself the anomaly.
+    Kept in one place: the UA string, the `sec-ch-ua` hints and the values in
+    `INIT_SCRIPT` all have to describe the same machine.
     """
     return os.environ.get(
         "BROWSER_USER_AGENT",
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+        f"(KHTML, like Gecko) Chrome/{CHROME_MAJOR}.0.0.0 Safari/537.36",
     )
 
 
@@ -74,11 +87,43 @@ def context_options() -> dict:
         "extra_http_headers": {
             "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
             # Client Hints must match the spoofed UA (Windows + Chrome 160).
-            "sec-ch-ua": '"Chromium";v="160", "Google Chrome";v="160", "Not;A=Brand";v="24"',
+            "sec-ch-ua": (
+                f'"Chromium";v="{CHROME_MAJOR}", "Google Chrome";v="{CHROME_MAJOR}", '
+                '"Not;A=Brand";v="24"'
+            ),
             "sec-ch-ua-mobile": "?0",
             "sec-ch-ua-platform": '"Windows"',
         },
     }
+
+
+def profile_dir() -> str | None:
+    """Optional on-disk profile.
+
+    A real user's browser has cookies, localStorage, history and a warm cache;
+    a brand-new context has none of that, which is itself a signal on repeat
+    visits. Set BROWSER_PROFILE_DIR (default /data/browser-profile, the path the
+    compose file mounts) to keep that state across restarts. Falling back to a
+    temp dir still beats a fresh context per process.
+    """
+    if os.environ.get("BROWSER_PROFILE", "").lower() in ("0", "false", "no"):
+        return None
+    path = os.environ.get("BROWSER_PROFILE_DIR", "/data/browser-profile")
+    try:
+        os.makedirs(path, exist_ok=True)
+        # Fail fast when the path exists but is not writable (read-only mount).
+        probe = os.path.join(path, ".writable")
+        with open(probe, "w", encoding="utf-8") as fh:
+            fh.write("1")
+        os.remove(probe)
+        return path
+    except Exception:
+        fallback = os.path.join(tempfile.gettempdir(), "oa-browser-profile")
+        try:
+            os.makedirs(fallback, exist_ok=True)
+            return fallback
+        except Exception:
+            return None
 
 
 # Runs in every frame before page scripts. Detection libraries read these
@@ -92,6 +137,12 @@ INIT_SCRIPT = r"""
     } catch (e) {}
   };
 
+  const BRANDS = [
+    { brand: 'Chromium', version: '160' },
+    { brand: 'Google Chrome', version: '160' },
+    { brand: 'Not;A=Brand', version: '24' },
+  ];
+
   // 1. webdriver: the single most-checked flag.
   try {
     Object.defineProperty(Navigator.prototype, 'webdriver', {
@@ -99,7 +150,8 @@ INIT_SCRIPT = r"""
     });
   } catch (e) {}
 
-  // 2. Real Chrome always has a window.chrome object with runtime/loadTimes.
+  // 2. Real Chrome always has a window.chrome object with runtime/loadTimes/
+  //    csi/app. Detection reads these before touching anything else.
   if (!window.chrome) {
     Object.defineProperty(window, 'chrome', { value: {}, configurable: true });
   }
@@ -122,8 +174,50 @@ INIT_SCRIPT = r"""
       };
     };
   }
+  if (window.chrome && !window.chrome.csi) {
+    window.chrome.csi = function () {
+      return { onloadT: Date.now(), startE: Date.now(), pageT: 0, tran: 15 };
+    };
+  }
+  if (window.chrome && !window.chrome.app) {
+    window.chrome.app = {
+      isInstalled: false, InstallState: { DISABLED: 'disabled', INSTALLED: 'installed', NOT_INSTALLED: 'not_installed' },
+      RunningState: { CANNOT_RUN: 'cannot_run', READY_TO_RUN: 'ready_to_run', RUNNING: 'running' },
+      getDetails: function () { return null; },
+      getIsInstalled: function () { return false; },
+    };
+  }
 
-  // 3. Plugins and mimeTypes: headless reports empty arrays.
+  // 3. Client Hints, JS side: a spoofed UA with Linux userAgentData is the
+  //    most common way a "stealth" setup gives itself away.
+  try {
+    const uaData = {
+      brands: BRANDS,
+      mobile: false,
+      platform: 'Windows',
+      getHighEntropyValues: async function (hints) {
+        const out = { brands: BRANDS, mobile: false, platform: 'Windows' };
+        const all = {
+          platformVersion: '15.0.0',
+          architecture: 'x86',
+          bitness: '64',
+          model: '',
+          uaFullVersion: '160.0.0.0',
+          fullVersionList: BRANDS,
+          wow64: false,
+          formFactors: ['Desktop'],
+        };
+        (hints || []).forEach((h) => { if (h in all) out[h] = all[h]; });
+        return out;
+      },
+      toJSON: function () { return { brands: BRANDS, mobile: false, platform: 'Windows' }; },
+    };
+    Object.defineProperty(Navigator.prototype, 'userAgentData', {
+      get: () => uaData, configurable: true,
+    });
+  } catch (e) {}
+
+  // 4. Plugins and mimeTypes: headless reports empty arrays.
   const mimeTypes = [
     { type: 'application/pdf', suffixes: 'pdf', description: 'Portable Document Format' },
     { type: 'text/pdf', suffixes: 'pdf', description: 'Portable Document Format' },
@@ -138,37 +232,55 @@ INIT_SCRIPT = r"""
   });
   define(Navigator.prototype, 'plugins', plugins);
   define(Navigator.prototype, 'mimeTypes', mimeTypes);
+  define(Navigator.prototype, 'pdfViewerEnabled', true);
 
-  // 4. Languages / platform / hardware hints.
+  // 5. Languages / platform / hardware hints.
   define(Navigator.prototype, 'languages', ['zh-CN', 'zh', 'en']);
   define(Navigator.prototype, 'language', 'zh-CN');
   define(Navigator.prototype, 'platform', 'Win32');
   define(Navigator.prototype, 'hardwareConcurrency', 8);
   define(Navigator.prototype, 'deviceMemory', 8);
   define(Navigator.prototype, 'maxTouchPoints', 0);
+  define(Navigator.prototype, 'vendor', 'Google Inc.');
+
+  // 6. Window geometry: an offscreen window reports 0 for the outer size while
+  //    innerWidth is set, which no real desktop does.
   try {
-    navigator.vendor; // no-op read to keep the getter path warm
-    define(Navigator.prototype, 'vendor', 'Google Inc.');
+    const W = 1440, H = 900, CHROME_H = 87;
+    if (!window.outerWidth) define(window, 'outerWidth', W);
+    if (!window.outerHeight) define(window, 'outerHeight', H);
+    if (!window.screenX) define(window, 'screenX', 0);
+    if (!window.screenY) define(window, 'screenY', 0);
+    if (!window.screenLeft) define(window, 'screenLeft', 0);
+    if (!window.screenTop) define(window, 'screenTop', 0);
+    define(window, 'devicePixelRatio', 1);
+    define(window, 'screen', {
+      width: 1600, height: 900, availWidth: 1600, availHeight: 900,
+      colorDepth: 24, pixelDepth: 24, orientation: { type: 'landscape-primary', angle: 0 },
+    });
+    void CHROME_H;
   } catch (e) {}
 
-  // 5. WebGL: headless exposes SwiftShader, which is a strong signal. Report a
-  //    normal Intel/ANGLE pair instead, on both WebGL1 and WebGL2.
+  // 7. WebGL: headless exposes SwiftShader, which is a strong signal. Report a
+  //    normal Intel/ANGLE pair on WebGL1 and WebGL2, including the masked
+  //    VENDOR/RENDERER params (7936/7937), not just the unmasked extension.
   const spoofGL = (proto) => {
     if (!proto) return;
     const original = proto.getParameter;
     proto.getParameter = function (p) {
-      // 37445 UNMASKED_VENDOR_WEBGL, 37446 UNMASKED_RENDERER_WEBGL
-      if (p === 37445) return 'Intel Inc.';
-      if (p === 37446) {
+      if (p === 37445) return 'Google Inc. (Intel)';                       // UNMASKED_VENDOR_WEBGL
+      if (p === 37446) {                                                   // UNMASKED_RENDERER_WEBGL
         return 'ANGLE (Intel, Intel(R) UHD Graphics 630 Direct3D11 vs_5_0 ps_5_0, D3D11)';
       }
+      if (p === 7936) return 'WebKit';                                     // VENDOR
+      if (p === 7937) return 'WebKit WebGL';                               // RENDERER
       return original.apply(this, arguments);
     };
   };
   spoofGL(window.WebGLRenderingContext && WebGLRenderingContext.prototype);
   spoofGL(window.WebGL2RenderingContext && WebGL2RenderingContext.prototype);
 
-  // 6. Notification permission: headless reports "denied" before any prompt,
+  // 8. Notification permission: headless reports "denied" before any prompt,
   //    which a fresh real profile never does.
   try {
     Object.defineProperty(Notification, 'permission', {
@@ -181,14 +293,14 @@ INIT_SCRIPT = r"""
       const q = perms.query.bind(perms);
       perms.query = function (params) {
         if (params && params.name === 'notifications') {
-          return Promise.resolve({ state: Notification.permission, onchange: null });
+          return Promise.resolve({ state: 'default', onchange: null });
         }
         return q(params);
       };
     }
   } catch (e) {}
 
-  // 7. mediaDevices: an empty device list is headless-specific.
+  // 9. mediaDevices: an empty device list is headless-specific.
   try {
     if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
       const orig = navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices);
@@ -203,7 +315,18 @@ INIT_SCRIPT = r"""
     }
   } catch (e) {}
 
-  // 8. iframes see their own Navigator; keep the flag off there too.
+  // 10. Network information: present in every desktop Chrome; some checks read
+  //     it to tell a browsing session from a bot in a datacenter.
+  try {
+    if (!navigator.connection) {
+      define(Navigator.prototype, 'connection', {
+        effectiveType: '4g', rtt: 50, downlink: 10,
+        saveData: false, type: 'wifi', onchange: null,
+      });
+    }
+  } catch (e) {}
+
+  // 11. iframes see their own Navigator; keep the flag off there too.
   try {
     Object.defineProperty(Window.prototype, 'chrome', {
       get: () => window.chrome, configurable: true,
