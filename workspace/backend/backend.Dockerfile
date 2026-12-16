@@ -28,6 +28,15 @@ RUN (sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debi
     && playwright install --with-deps chromium \
     && rm -rf /var/lib/apt/lists/*
 
+# The local Playwright Chromium runs headed inside a virtual display (see
+# entrypoint.sh): bot protection treats headless far more harshly than a real
+# window. Kept in its own layer so the Chromium download above stays cached.
+RUN (sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true) \
+    && (sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list 2>/dev/null || true) \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends xvfb \
+    && rm -rf /var/lib/apt/lists/*
+
 # Copy application code
 COPY . .
 
@@ -37,3 +46,4 @@ ENV PYTHONPATH=/app
 
 EXPOSE 8000
 ENTRYPOINT ["./entrypoint.sh"]
+
