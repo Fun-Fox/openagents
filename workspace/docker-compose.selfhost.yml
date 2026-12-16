@@ -33,6 +33,10 @@ services:
       WEB_CONCURRENCY: "1"
       LOCAL_OWNER_EMAIL: ${LOCAL_OWNER_EMAIL}
       LOCAL_OWNER_NAME: ${LOCAL_OWNER_NAME}
+      # 站内自己生成的对外链接都指回本机，别指向官方域名
+      FRONTEND_BASE_URL: ${PUBLIC_URL}
+      HUB_PUBLIC_BASE: ${PUBLIC_URL}
+      PUBLIC_API_BASE: ${PUBLIC_URL}
     ports: ["127.0.0.1:18000:8000"]
     volumes: ["files:/data/files"]
     depends_on:
