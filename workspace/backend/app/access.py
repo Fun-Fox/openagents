@@ -228,7 +228,9 @@ def get_local_owner(db: Session, workspace: Optional[Workspace] = None) -> Optio
     if user is None:
         return None
     dirty = False
-    if LOCAL_OWNER_NAME and not user.display_name:
+    # Follow the configured name, not just fill a blank one: renaming the
+    # stand-in account is an .env edit, and the row already exists by then.
+    if LOCAL_OWNER_NAME and user.display_name != LOCAL_OWNER_NAME:
         user.display_name = LOCAL_OWNER_NAME
         dirty = True
     if workspace is not None:
