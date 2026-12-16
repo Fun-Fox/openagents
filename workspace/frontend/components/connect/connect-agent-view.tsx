@@ -10,7 +10,7 @@ import { workspaceApi } from '@/lib/api';
 import { desktopHost } from '@/lib/desktop-host';
 import { OnboardingPairingPanel } from './onboarding-pairing-panel';
 import { SetupEmailButton } from './setup-email-button';
-import { ConnectionTabs } from './connection-tabs';
+import { ConnectionTabs, CLOUD_TAB_ENABLED } from './connection-tabs';
 import { OnboardingConnectionHero } from './onboarding-connection-hero';
 import { withWorkspaceAgentInfo } from '@/lib/node-agent-labels';
 import { toast } from 'sonner';
@@ -54,7 +54,8 @@ export function ConnectAgentView({
     ? { method: connectSetupRequest.method }
     : null, [connectSetupRequest]);
   const [selectedTab, setSelectedTab] = useState<'local' | 'cloud' | 'node'>(
-    connectSetupRequest ? (connectSetupRequest.method === 'cloud' ? 'cloud' : 'node') : initialTab,
+    // Cloud agents are hidden in this build: every request lands on the devices tab.
+    CLOUD_TAB_ENABLED && connectSetupRequest?.method === 'cloud' ? 'cloud' : (initialTab ?? 'node'),
   );
   const [pairingMethod, setPairingMethod] = useState<DeviceSetupMethod>(deviceRequest?.method ?? 'terminal');
   const pairingMethodRequest = useMemo(() => ({ method: pairingMethod }), [pairingMethod]);
@@ -64,13 +65,15 @@ export function ConnectAgentView({
     if (connectSetupRequest && connectSetupRequest !== appliedSetupRequest.current) {
       appliedSetupRequest.current = connectSetupRequest;
       const { method } = connectSetupRequest;
-      setSelectedTab(method === 'cloud' ? 'cloud' : 'node');
+      setSelectedTab(CLOUD_TAB_ENABLED && method === 'cloud' ? 'cloud' : 'node');
       if (method !== 'cloud') setPairingMethod(method);
     }
   }, [connectSetupRequest]);
   useEffect(() => {
     if (!cloudAgentsPending) return;
-    setSelectedTab('cloud');
+    // The flag still has to be consumed, or the request stays pending forever;
+    // there is just no cloud tab left to switch to.
+    if (CLOUD_TAB_ENABLED) setSelectedTab('cloud');
     consumeCloudAgents?.();
   }, [cloudAgentsPending, consumeCloudAgents]);
   // Adding or editing a device agent happens on the devices tab, whichever

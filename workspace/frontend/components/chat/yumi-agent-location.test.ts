@@ -32,10 +32,9 @@ it('opens the matching setup directly and emits a fresh request for repeated cho
     expect(requests[0]).not.toBe(requests[1]);
     await act(async () => choose('On a remote machine').click());
     expect(host.querySelector('output')?.textContent).toBe('connect:terminal');
-    await act(async () => choose('From an agent I’m already using').click());
-    expect(host.querySelector('output')?.textContent).toBe('connect:agent');
-    await act(async () => choose('Use a cloud agent').click());
-    expect(host.querySelector('output')?.textContent).toBe('connect:cloud');
+    // The cloud and "existing agent" routes are hidden in this build.
+    expect(host.textContent).not.toContain('Use a cloud agent');
+    expect(host.textContent).not.toContain('From an agent I’m already using');
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
 
@@ -54,8 +53,8 @@ it('sends the choice to Yumi instead of leaving the conversation when it can', a
         React.createElement(YumiAgentLocation, { onChoose: (method, label) => chosen.push([method, label]) }), React.createElement(State)) }) })));
     const before = host.querySelector('output')?.textContent;
     await act(async () => choose('On my computer').click());
-    await act(async () => choose('Use a cloud agent').click());
-    expect(chosen).toEqual([['desktop', 'On my computer'], ['cloud', 'Use a cloud agent']]);
+    await act(async () => choose('On a remote machine').click());
+    expect(chosen).toEqual([['desktop', 'On my computer'], ['terminal', 'On a remote machine']]);
     expect(host.querySelector('output')?.textContent).toBe(before);
   } finally { await act(async () => root.unmount()); host.remove(); }
 });

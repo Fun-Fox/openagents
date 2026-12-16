@@ -151,26 +151,20 @@ it('opens additional device pairing on its own screen and returns to the device 
 });
 
 
-it('keeps both connection tabs and the same guided local setup on first run and reentry', async () => {
+it('keeps the local tab and the same guided local setup on first run and reentry', async () => {
   fixture.needsFirstDevice = true;
   localStorage.setItem('oa:welcomeFilmSeen', '1');
   api.listNodes.mockResolvedValue([]);
   await act(async () => root.render(React.createElement(FirstRunOnboarding)));
   expect(container.querySelector('[data-testid="guided-pairing"]')?.textContent).toBe('TEST-CODE');
   expect(button('connect.tabNode')).toBeDefined();
-  expect(button('connect.tabCloud')).toBeDefined();
+  expect(button('connect.tabCloud')).toBeUndefined();
   expect(container.textContent).not.toContain('connect.nodeEmptyTitle');
-  await act(async () => selectTab('connect.tabCloud'));
-  expect(container.querySelector('[data-testid="guided-pairing"]')).toBeNull();
-  expect(button('connect.tabNode')).toBeDefined();
-  await act(async () => selectTab('connect.tabNode'));
-  expect(container.querySelector('[data-testid="guided-pairing"]')).not.toBeNull();
   expect(api.createPairingCode).toHaveBeenCalledTimes(1);
   // Reopening from Threads mounts the ordinary Connect Agent view, without autoPair.
   await act(async () => root.render(React.createElement(ConnectAgentView)));
   expect(container.querySelector('[data-testid="guided-pairing"]')?.textContent).toBe('TEST-CODE');
   expect(button('connect.tabNode')).toBeDefined();
-  expect(button('connect.tabCloud')).toBeDefined();
   localStorage.removeItem('oa:welcomeFilmSeen');
 });
 
@@ -190,7 +184,7 @@ it('offers a retry when first-device pairing fails without hiding the connection
   api.createPairingCode.mockRejectedValueOnce(new Error('Unavailable'));
   await render([]);
   expect(container.querySelector('[role="alert"]')?.textContent).toContain('connect.nodePairingFailed');
-  expect(button('connect.tabCloud')).toBeDefined();
+  expect(button('connect.tabCloud')).toBeUndefined();
   await act(async () => button('common.retry').click());
   expect(container.querySelector('[data-testid="guided-pairing"]')?.textContent).toBe('TEST-CODE');
 });
@@ -201,7 +195,7 @@ it('does not mistake a failed device read for an empty workspace', async () => {
   await act(async () => root.render(React.createElement(ConnectAgentView)));
   expect(api.createPairingCode).not.toHaveBeenCalled();
   expect(container.querySelector('[data-testid="nodes-load-failed"]')).not.toBeNull();
-  expect(button('connect.tabCloud')).toBeDefined();
+  expect(button('connect.tabCloud')).toBeUndefined();
 });
 
 
@@ -213,7 +207,7 @@ it('moves from first-device pairing into agent setup while keeping both tabs', a
   expect(container.querySelector('[data-testid="guided-pairing"]')).toBeNull();
   expect(container.querySelector('[aria-label="Agent gallery for new-device"]')).not.toBeNull();
   expect(button('connect.tabNode')).toBeDefined();
-  expect(button('connect.tabCloud')).toBeDefined();
+  expect(button('connect.tabCloud')).toBeUndefined();
 });
 
 
@@ -222,25 +216,21 @@ it('keeps the phone setup email action available in the shared tabbed setup', as
   fixture.mobile = true;
   fixture.idToken = 'test-id-token';
   await render([]);
-  expect(button('connect.tabCloud')).toBeDefined();
   await act(async () => button('onboarding.setupEmailCta').click());
   expect(api.sendSetupEmail).toHaveBeenCalledWith('test-id-token', 'test-workspace');
   expect(container.querySelector('[role="status"]')?.textContent).toContain('onboarding.setupEmailSent');
 });
 
 
-it('places the banner above both connection tabs without the redundant title bar', async () => {
+it('places the banner above the local tab and keeps the redundant title bar off', async () => {
   fixture.needsFirstDevice = true;
   await render([]);
   const heading = container.querySelector('h1')!;
   const tabs = container.querySelector('[role="tablist"][aria-label="connect.title"]')!;
   expect(heading.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(container.querySelector('header')).toBeNull();
-  await act(async () => selectTab('connect.tabCloud'));
-  expect(container.querySelector('h1')).not.toBeNull();
-  expect(button('connect.tabNode')).toBeDefined();
-  await act(async () => button('Banner setup').click());
   expect(button('connect.tabNode').getAttribute('aria-selected')).toBe('true');
+  await act(async () => button('Banner setup').click());
   expect(container.querySelector('[data-testid="guided-pairing"]')).not.toBeNull();
 });
 
@@ -257,7 +247,6 @@ it('keeps the pairing form on renewal failure and replaces the code after a succ
   expect(button('Renew pairing').disabled).toBe(false);
   await act(async () => button('Renew pairing').click());
   expect(container.querySelector('[data-testid="guided-pairing"]')?.textContent).toContain('RENEWED-CODE');
-  expect(button('connect.tabCloud')).toBeDefined();
   expect(api.createPairingCode).toHaveBeenCalledTimes(3);
 });
 
@@ -269,35 +258,33 @@ it('applies a new Yumi location choice without replaying the old choice when a c
   const renderCached = (visible: boolean) => root.render(React.createElement(React.Activity, { mode: visible ? 'visible' : 'hidden', children: React.createElement(ConnectAgentView) }));
   await act(async () => renderCached(true));
   expect(container.querySelector('[data-testid="guided-pairing"]')?.getAttribute('data-method')).toBe('desktop');
-  await act(async () => selectTab('connect.tabCloud'));
   await act(async () => renderCached(false));
   await act(async () => renderCached(true));
-  expect(button('connect.tabCloud').getAttribute('aria-selected')).toBe('true');
+  expect(container.querySelector('[data-testid="guided-pairing"]')?.getAttribute('data-method')).toBe('desktop');
   fixture.connectSetupRequest = { method: 'terminal' };
   await act(async () => renderCached(true));
-  expect(button('connect.tabNode').getAttribute('aria-selected')).toBe('true');
   expect(container.querySelector('[data-testid="guided-pairing"]')?.getAttribute('data-method')).toBe('terminal');
 });
 
-it('lets desktop users reach Cloud Agents and its hosted agents', async () => {
+it('hides the cloud marketplace along with the cloud tab', async () => {
   fixture.desktop = {
     getComputerStatus: vi.fn(() => Promise.resolve({ hostname: 'mac', deviceType: 'laptop', nodeId: null, warning: false })),
     connectComputer: vi.fn(), openComputer: vi.fn(), signIn: vi.fn(), signOut: vi.fn(),
   };
   api.getCloudProviders.mockResolvedValue([{ name: 'perplexity', label: 'Perplexity', models: [], requiresBaseUrl: false }]);
   await render([device('existing')]);
-  expect(button('connect.tabNode').getAttribute('aria-selected')).toBe('true');
-  await act(async () => selectTab('connect.tabCloud'));
-  expect(button('connect.tabCloud').getAttribute('aria-selected')).toBe('true');
-  expect(container.textContent).toContain('connect.cloudMarketplaceTitle');
-  expect(api.getHostedProviders).toHaveBeenCalled();
+  expect(container.querySelector('[role="tablist"]')).not.toBeNull();
+  expect(container.textContent).not.toContain('connect.tabCloud');
+  expect(container.textContent).not.toContain('connect.cloudMarketplaceTitle');
 });
 
-it('opens on Cloud Agents when asked to', async () => {
+it('lands on the devices view when a cloud request is pending', async () => {
   fixture.cloudAgentsPending = true;
   await render([device('existing')]);
-  expect(button('connect.tabCloud').getAttribute('aria-selected')).toBe('true');
+  // The request still has to be consumed, or it would stay pending forever.
   expect(fixture.consumeCloudAgents).toHaveBeenCalled();
+  expect(container.querySelector('[role="tablist"]')).not.toBeNull();
+  expect(container.textContent).not.toContain('connect.cloudMarketplaceTitle');
 });
 
 
@@ -325,11 +312,12 @@ it('waits for the newly joined agent, even when pairing reuses a device with ano
   expect(fixture.openMobileDetail).toHaveBeenCalledOnce();
 });
 
-it('opens Yumi’s cloud route without requesting a device pairing code', async () => {
+it('falls back to the devices route for a legacy cloud request', async () => {
   fixture.needsFirstDevice = true;
   fixture.connectSetupRequest = { method: 'cloud' };
   fixture.desktop = {};
   await render([]);
-  expect(button('connect.tabCloud').getAttribute('aria-selected')).toBe('true');
-  expect(api.createPairingCode).not.toHaveBeenCalled();
+  // There is no cloud tab left to open, so nothing is shown for it.
+  expect(container.querySelector('[role="tablist"]')).not.toBeNull();
+  expect(container.textContent).not.toContain('connect.cloudMarketplaceTitle');
 });
