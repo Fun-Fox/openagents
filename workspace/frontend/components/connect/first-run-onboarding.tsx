@@ -1,6 +1,6 @@
 'use client';
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { ArrowLeft, Check } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useLayout } from '@/components/layout/layout-context';
 import { useWorkspace } from '@/lib/workspace-context';
@@ -158,7 +158,6 @@ function NodeOnboardingStep({ footer, onDismiss }: { footer?: React.ReactNode; o
     }
   }, [connectSetupRequest]);
   const [connectedNodeId, setConnectedNodeId] = useState<string | null>(null);
-  const [cloud, setCloud] = useState(false);
   // Older preload versions can briefly coexist with an updated bundle in dev.
   if (!host?.getComputerStatus || !workspace) return <RemoteNodeOnboardingStep footer={footer} onBack={onDismiss} />;
   if (connectedNodeId) return (
@@ -168,20 +167,12 @@ function NodeOnboardingStep({ footer, onDismiss }: { footer?: React.ReactNode; o
     </div>
   );
   if (otherDevice) return <RemoteNodeOnboardingStep onBack={() => setOtherDevice(false)} footer={footer} requireNewNode />;
-  if (cloud) return (
-    <div className="flex h-full flex-col">
-      <div className="shrink-0 px-6 pt-4">
-        <Button variant="ghost" size="sm" onClick={() => setCloud(false)}><ArrowLeft data-icon="inline-start" />{t('common.back')}</Button>
-      </div>
-      <div className="min-h-0 flex-1 overflow-hidden"><ConnectAgentView initialTab="cloud" /></div>
-    </div>
-  );
   return (
     <div className="flex h-full flex-col">
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-2xl space-y-6 px-6 py-10">
           <DesktopComputerStep key={workspace.workspaceId} host={host} workspaceId={workspace.workspaceId} workspaceName={workspace.name}
-            onConnected={setConnectedNodeId} onOtherDevice={() => setOtherDevice(true)} onCloudAgent={() => setCloud(true)} />
+            onConnected={setConnectedNodeId} onOtherDevice={() => setOtherDevice(true)} />
           {footer}
         </div>
       </div>

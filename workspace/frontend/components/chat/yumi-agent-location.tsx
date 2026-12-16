@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight, Cloud, Laptop, Server } from 'lucide-react';
+import { ArrowRight, Laptop, Server } from 'lucide-react';
 import { useLayout } from '@/components/layout/layout-context';
 import { useT } from '@/lib/i18n';
 import { Item } from '@/components/ui/item';
@@ -19,12 +19,11 @@ export function YumiAgentLocation({ onChoose }: { onChoose?: (method: YumiSetupC
     <div className="@container mt-3">
       <h3 className="text-sm font-medium">{t('yumiOnboarding.question')}</h3>
       <div role="group" aria-label={t('yumiOnboarding.question')} className="mt-2 grid gap-2 @min-[24rem]:grid-cols-2">
-        {/* "An agent you already use" (`agent`) is not offered: it needs the public npm
-            registry and hub, which an offline self-hosted install cannot reach. */}
+        {/* Two choices are hidden in this build: `agent` (needs the public npm
+            registry) and `cloud` (no hosted providers on a self-hosted hub). */}
         {([
           { method: 'desktop', icon: Laptop, title: 'yumiOnboarding.computer', hint: 'yumiOnboarding.computerHint' },
           { method: 'terminal', icon: Server, title: 'yumiOnboarding.remote', hint: 'yumiOnboarding.remoteHint' },
-          { method: 'cloud', icon: Cloud, title: 'yumiOnboarding.cloud', hint: 'yumiOnboarding.cloudHint' },
         ] as const).map(({ method, icon: Icon, title, hint }) => (
           <Item key={method} asChild variant="outline" className="items-start gap-2 p-3 text-left hover:border-foreground/20 hover:bg-muted/50">
             <button type="button" onClick={() => onChoose ? onChoose(method, t(title)) : openConnectSetup(method)}>
