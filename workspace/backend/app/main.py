@@ -648,6 +648,29 @@ class AgentIdentityMiddleware:
 
 app.add_middleware(AgentIdentityMiddleware)
 
+
+class WorkspaceTokenContextMiddleware:
+    """Pure-ASGI: stash the request's `X-Workspace-Token` in a ContextVar so
+    `access.resolve_current_user` can attribute token-only (self-hosted) calls
+    to the deployment's local owner. A real bearer still wins — this only fills
+    the hole left by having no sign-in provider."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        from app.access import set_request_workspace_token
+
+        token = next((v.decode("latin-1") for k, v in scope.get("headers", [])
+                      if k.lower() == b"x-workspace-token"), None)
+        set_request_workspace_token(token)
+        return await self.app(scope, receive, send)
+
+
+app.add_middleware(WorkspaceTokenContextMiddleware)
+
 from app.request_auth import RequestAuthMiddleware
 
 app.add_middleware(RequestAuthMiddleware)

@@ -33,6 +33,7 @@ import logging
 import os
 import secrets
 import sqlite3
+from contextvars import ContextVar
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -168,14 +169,41 @@ def get_or_create_user(db: Session, claims: dict) -> Optional[User]:
 
 
 def resolve_current_user(db: Session, authorization: Optional[str]) -> Optional[User]:
-    """Verify the bearer and return the (created/refreshed) User, or None."""
+    """Verify the bearer and return the (created/refreshed) User, or None.
+
+    Self-hosted deployments (AUTH_MODE=workspace_token, no sign-in provider)
+    never see a bearer. A request that carries its workspace token is attributed
+    to the deployment's local owner instead, so admin actions that are written
+    against "the signed-in person" keep working without an identity provider.
+    """
     bearer = extract_bearer(authorization)
-    if not bearer:
+    if bearer:
+        claims = verify_identity_claims(bearer)
+        if claims:
+            return get_or_create_user(db, claims)
+    return _resolve_local_owner_from_request(db)
+
+
+# The workspace token the current request arrived with, set by the middleware in
+# `main.setup_middleware`. Endpoints that only know about the bearer rely on
+# this to fall back to the local owner.
+_REQUEST_WORKSPACE_TOKEN: ContextVar[Optional[str]] = ContextVar(
+    "openagents_request_workspace_token", default=None,
+)
+
+
+def set_request_workspace_token(token: Optional[str]) -> None:
+    _REQUEST_WORKSPACE_TOKEN.set(token)
+
+
+def _resolve_local_owner_from_request(db: Session) -> Optional[User]:
+    token = _REQUEST_WORKSPACE_TOKEN.get()
+    if not token or not LOCAL_OWNER_EMAIL:
         return None
-    claims = verify_identity_claims(bearer)
-    if not claims:
+    workspace, _node = resolve_machine_token(db, token)
+    if workspace is None:
         return None
-    return get_or_create_user(db, claims)
+    return get_local_owner(db, workspace)
 
 
 # Self-hosted fallback: AUTH_MODE=workspace_token has no login provider, so no
