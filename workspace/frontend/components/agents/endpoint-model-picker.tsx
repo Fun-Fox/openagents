@@ -59,6 +59,14 @@ export function EndpointModelPicker({ api, nodeId, type, baseUrl, apiKey, requir
   const [error, setError] = useState('');
   const ready = !!apiKey.trim() && (!requireBaseUrl || !!baseUrl.trim());
   const fetchModels = async () => {
+    // Sealing the key needs Web Crypto, which browsers only expose in a secure
+    // context: on plain http://<LAN-IP> this is undefined and the request never
+    // leaves the page. Say so instead of blaming the endpoint.
+    if (!globalThis.crypto?.subtle) {
+      setModels(null);
+      setError(t('agentSetup.insecureContext'));
+      return;
+    }
     setLoading(true);
     setError('');
     try {

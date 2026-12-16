@@ -119,6 +119,7 @@ export const messages = {
     "endpointModelsNeedKey": "Enter the endpoint and API key to list the models it serves.",
     "endpointModelsEmpty": "The endpoint listed no models. Type a model ID instead.",
     "endpointModelsFailed": "Could not list models. Check the endpoint and key, or type a model ID. Older CF on the device can’t list models yet: update it with agn update.",
+    "insecureContext": "This page is served over HTTP, so the browser has turned Web Crypto off (it only exists on HTTPS or localhost). The key could not be encrypted and nothing was sent. Open the site over HTTPS and retry.",
     "deviceModelsHint": "Listed by the agent on this device. Auto keeps its current default; choose “Custom model id…” to enter one that is not listed.",
     "modelHint": "Leave blank to use the agent’s current default. To override it, enter a model ID supported by your account.",
     "continue": "Continue",
