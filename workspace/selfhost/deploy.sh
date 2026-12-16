@@ -78,6 +78,11 @@ set_missing LOCAL_OWNER_EMAIL "owner@local"
 set_missing LOCAL_OWNER_NAME "PoC Leader"
 set_missing HTTPS_HOST "$HOST"
 set_missing HTTPS_ORIGIN "$ORIGIN"
+# 会话级「给智能体的指令 / 完成后交给」：默认 true，想关掉就把值改成 false
+set_missing THREAD_COLLABORATION_ENABLED true
+if ! grep -q "^THREAD_COLLABORATION_ENABLED=true" .env; then
+  echo "   · 注意：THREAD_COLLABORATION_ENABLED 现为「$(grep '^THREAD_COLLABORATION_ENABLED=' .env | cut -d= -f2-)」，会话指令框会保持只读"
+fi
 # 允许显式改 HTTPS 端口/主机：这两项按脚本参数对齐
 sed -i "s|^HTTPS_HOST=.*|HTTPS_HOST=${HOST}|; s|^HTTPS_ORIGIN=.*|HTTPS_ORIGIN=${ORIGIN}|" .env
 grep -n '^PUBLIC_URL\|^DOMAIN\|^HTTPS_\|^LOCAL_OWNER' .env
