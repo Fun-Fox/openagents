@@ -6,6 +6,7 @@ import {
   ShieldCheck, SlidersHorizontal, Users, type LucideIcon,
 } from 'lucide-react';
 import { canAccessSettingsSection } from '@/components/settings/admin-context';
+import { useOpenAgentsAuth } from '@/lib/openagents-auth-context';
 import type { WorkspaceMe } from '@/lib/types';
 import { useT, type MessageKey } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -51,8 +52,15 @@ export function SettingsNav({
   query: string;
 }) {
   const t = useT();
+  // Profile is a sign-in backed page (name + avatar live on the account). A
+  // token-only session has no account to edit, so the entry is hidden rather
+  // than showing a "sign in" card that can never be completed.
+  const { user } = useOpenAgentsAuth();
   const groups = SETTINGS_GROUPS
-    .map((group) => ({ ...group, sections: group.sections.filter(({ slug }) => canAccessSettingsSection(me, slug)) }))
+    .map((group) => ({
+      ...group,
+      sections: group.sections.filter(({ slug }) => canAccessSettingsSection(me, slug) && (slug !== 'profile' || !!user)),
+    }))
     .filter((group) => group.sections.length > 0);
 
   return (
