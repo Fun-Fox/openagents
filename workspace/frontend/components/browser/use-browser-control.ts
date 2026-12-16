@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { workspaceApi } from '@/lib/api';
+import { newUuid } from '@/lib/uuid';
 
 function controlError(err: unknown): string {
   if (!(err instanceof Error)) return 'Could not change browser control.';
@@ -64,7 +65,7 @@ export function useBrowserControl(tabId?: string) {
     try {
       if (lease.current) await release();
       else {
-        const current = { id: tabId, token: crypto.randomUUID() };
+        const current = { id: tabId, token: newUuid() };
         await workspaceApi.controlBrowserTab(current.id, current.token, 'claim');
         if (generation.current !== version) {
           await workspaceApi.controlBrowserTab(current.id, current.token, 'release');
