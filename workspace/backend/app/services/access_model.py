@@ -1123,6 +1123,31 @@ def can_use_agent(db: Session, workspace_id: str, principal: Principal, member: 
     return allowed(db, principal, resource_for_agent(member), "act", workspace_id)
 
 
+def agent_act_allowed_names(db: Session, workspace_id: str, principal: Principal,
+                            members: Iterable[WorkspaceMember]) -> Set[str]:
+    """Agents in `members` this principal may start a thread with (bulk).
+
+    Same verdict as can_start_agent_thread per member, computed once for the
+    whole set and cached under the workspace's permission generation — a burst
+    of messages mentioning the same agents then costs one cache read instead of
+    one permission walk per agent per message.
+    """
+    members = list(members)
+    if not members:
+        return set()
+    names = [m.agent_name for m in members]
+    if principal.machine:
+        return set(names)
+    from app.services.permission_cache import cached
+    identity = [principal.kind, principal.email, principal.role, principal.agent_name,
+                principal.owner_email, bool(principal.is_admin)]
+    return set(cached(
+        db, "agent-act", workspace_id, identity + sorted(names),
+        lambda: sorted(m.agent_name for m in members
+                       if can_start_agent_thread(db, workspace_id, principal, m)),
+    ))
+
+
 def hidden_agent_names(db: Session, workspace_id: str, principal: Principal,
                        members: Optional[Iterable[WorkspaceMember]] = None) -> Set[str]:
     """Agents this principal may not see. Empty for machines."""

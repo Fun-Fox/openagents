@@ -79,7 +79,7 @@ function useNodes(poll: boolean) {
   useEffect(() => {
     refresh();
     if (!poll) return;
-    const id = setInterval(refresh, NODE_POLL_MS);
+    const id = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, NODE_POLL_MS);
     return () => clearInterval(id);
   }, [poll, refresh]);
   return { nodes, refresh };
@@ -148,7 +148,7 @@ function PairDeviceCard({ card }: { card: Extract<YumiSetupCard, { type: 'pair_d
     };
     check();
     if (expired) return () => { cancelled = true; };
-    const id = setInterval(check, PAIRING_POLL_MS);
+    const id = setInterval(() => { if (document.visibilityState === 'visible') check(); }, PAIRING_POLL_MS);
     return () => { cancelled = true; clearInterval(id); };
   }, [pairing.code, status, expired]);
 

@@ -64,7 +64,7 @@ export function ScreenshotThumbnail({ cacheKey, fetchScreenshot, title, enabled,
     // later screenshot from loading when the browser becomes available again.
     observer?.observe(host.current.parentElement || host.current);
     void refresh();
-    const timer = setInterval(() => void refresh(), Math.max(1000, refreshMs));
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') void refresh(); }, Math.max(1000, refreshMs));
     const onVisible = () => { if (!document.hidden) void refresh(); };
     document.addEventListener('visibilitychange', onVisible);
     return () => {

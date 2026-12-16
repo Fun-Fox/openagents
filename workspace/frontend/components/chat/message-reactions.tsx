@@ -37,7 +37,7 @@ export function MessageReactionsProvider({ messages, children }: { messages: Wor
         if(active && current.current===key && revision.current===version) setData({key,rows});
       } catch { /* Keep the last confirmed reactions if refreshing fails. */ }
     };
-    void load(); const timer=setInterval(load,15000);
+    void load(); const timer=setInterval(()=>{ if (document.visibilityState === 'visible') void load(); },15000);
     return () => {active=false;clearInterval(timer);};
   },[key,ids,enabled]);
   const update=useCallback(async(id:string,emoji:string,active:boolean)=> {

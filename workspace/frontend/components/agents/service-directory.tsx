@@ -44,7 +44,7 @@ export function ServiceDirectory() {
     try { setServices(await workspaceApi.listServices()); setError(false); }
     catch { setError(true); } finally { setLoading(false); }
   }, []);
-  useEffect(() => { void load(); const timer = setInterval(load, 30000); return () => clearInterval(timer); }, [load]);
+  useEffect(() => { void load(); const timer = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 30000); return () => clearInterval(timer); }, [load]);
   useEffect(() => { let active = true; void workspaceApi.getTeam().then(value => { if (active) setTeam(value); }).catch(() => {}); return () => { active = false; }; }, []);
   const nameFor = (email: string) => team.find(person => person.email === email)?.displayName || email;
   const start = async () => {

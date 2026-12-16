@@ -42,7 +42,7 @@ export function ThreadParticipantCount({ channelName }: { channelName: string })
     }
     changes.current = signature;
     const refresh = () => { loadChannelParticipants(channelName, { force: true }).catch(() => {}); };
-    const timer = window.setInterval(refresh, 30_000);
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 30_000);
     window.addEventListener('focus', refresh);
     return () => {
       window.clearInterval(timer);

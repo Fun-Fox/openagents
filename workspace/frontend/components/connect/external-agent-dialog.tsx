@@ -141,6 +141,7 @@ export function ExternalAgentDialog({ open, agent, onOpenChange, onChanged }: {
   useEffect(() => {
     if (!waiting || !name) return;
     const timer = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
       workspaceApi.listExternalAgents().then((list) => {
         const fresh = list.find((entry) => entry.agentName === name);
         if (fresh?.linked) { setCurrent(fresh); onChanged(); }
