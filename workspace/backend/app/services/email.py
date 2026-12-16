@@ -77,7 +77,7 @@ def send_invite_email(
   <p style="margin:16px 0 0;font-size:12px;color:#a1a1aa">
     If you weren't expecting this invitation, you can ignore this email.</p>
 </div>"""
-    return send_email(to, f"You've been invited to {workspace_name} on Callfans", body)
+    return send_email(to, f"You've been invited to {workspace_name}", body)
 
 
 def send_setup_email(to_email: str, workspace_name: str, link: str) -> bool:
@@ -103,7 +103,7 @@ def send_setup_email(to_email: str, workspace_name: str, link: str) -> bool:
     You requested this setup email from the mobile app.</p>
 </div>"""
     return send_email(
-        to_email, "Finish setting up your Callfans workspace (2 minutes)", body
+        to_email, "Finish setting up your workspace (2 minutes)", body
     )
 
 
@@ -116,7 +116,7 @@ def send_onboarding_reminder(to_email: str, workspace_name: str, link: str, stag
     ws = html.escape(workspace_name)
     url = html.escape(link)
     if stage == "72h":
-        subject = f"Your Callfans workspace {workspace_name} is still waiting"
+        subject = f"Your workspace {workspace_name} is still waiting"
         intro = (
             f"Your workspace <strong>{ws}</strong> still isn't connected to a computer, "
             "so your agents have nowhere to run. This is our last reminder."
