@@ -2379,6 +2379,12 @@ def record_presence(
     email = (body.senderEmail or "").strip().lower()
     if not email or "@" not in email:
         return json_response(ResponseCode.BAD_REQUEST, "Invalid email address")
+    # Guest ids are browser-minted, not accounts. Registering them here is what
+    # used to leave a "访客" row in the mention picker long after the browser
+    # was closed.
+    from app.access import is_guest_email
+    if is_guest_email(email):
+        return success_response({"email": email, "ignored": "guest identity"})
 
     from app.mods.workspace_mod import _upsert_human_collaborator
     _upsert_human_collaborator(

@@ -379,6 +379,22 @@ def send_event(
     if not workspace:
         return json_response(ResponseCode.NOT_FOUND, "Network not found")
 
+    # A guest identity (`user-1797...-ab12cd3`, minted per anonymous browser) is
+    # not a person: no account, no membership. Persisting its presence events
+    # put a "访客" row into everybody's @-mention and assignee pickers for good,
+    # because those lists are built from this event log — deleting the user row
+    # never touched it. Drop the event and answer success so the client does
+    # not retry.
+    if str(body.type).startswith("workspace.user."):
+        from app.access import is_guest_email
+        guest_candidates = [
+            str((body.payload or {}).get(key) or "")
+            for key in ("user_id", "sender_id", "sender_email")
+        ]
+        guest_candidates.append(str(body.source or "").removeprefix("human:"))
+        if any(is_guest_email(value) for value in guest_candidates):
+            return success_response({"event_id": None, "dropped": "guest presence"})
+
     # v1.1 visibility: a person may not post into a private thread they are
     # not a participant of (machines are exempt; the pipeline auth mod still
     # runs its own checks after this).
