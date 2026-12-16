@@ -384,6 +384,14 @@ export function WorkspaceProvider({
 }) {
   const t = useT();
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
+  // Tab title follows the workspace a page belongs to, the way a real product
+  // does. The root metadata can only render a constant name — that constant is
+  // the deployment's default, wrong for every renamed workspace — so the real
+  // name is applied here once the workspace has loaded.
+  useEffect(() => {
+    const name = (workspace?.name || '').trim();
+    if (name) document.title = name;
+  }, [workspace?.name]);
   const [agents, setAgents] = useState<WorkspaceAgent[]>([]);
   const { currentUser: identityUser, setUserName } = useWorkspaceIdentity();
   // Email/password sign-ins carry no Firebase display name, so the identity
