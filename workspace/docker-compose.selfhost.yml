@@ -37,8 +37,10 @@ services:
       FRONTEND_BASE_URL: ${PUBLIC_URL}
       HUB_PUBLIC_BASE: ${PUBLIC_URL}
       PUBLIC_API_BASE: ${PUBLIC_URL}
+      # 浏览器用户目录：cookie / localStorage 跨容器重启保留
+      BROWSER_PROFILE_DIR: /data/browser-profile
     ports: ["127.0.0.1:18000:8000"]
-    volumes: ["files:/data/files"]
+    volumes: ["files:/data/files", "browserprofile:/data/browser-profile"]
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_started }
@@ -60,4 +62,4 @@ services:
       - caddy_data:/data
     depends_on: [backend, frontend]
 
-volumes: { pgdata: {}, redisdata: {}, files: {}, caddy_data: {} }
+volumes: { pgdata: {}, redisdata: {}, files: {}, caddy_data: {}, browserprofile: {} }
