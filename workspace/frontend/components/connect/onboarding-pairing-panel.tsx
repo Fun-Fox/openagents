@@ -2,15 +2,15 @@
 
 import type { DeviceSetupMethod } from '@/components/layout/layout-context';
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronRight, Copy, Info, RefreshCw } from 'lucide-react';
+import { Check, Copy, Info, RefreshCw } from 'lucide-react';
 import { AgentJoinInstruction } from '@/components/connect/agent-join-instruction';
 import { OnboardingSetupMethod } from '@/components/connect/onboarding-setup-method';
 import { TerminalCopyButton } from '@/components/connect/terminal-copy-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { useIsMobileDevice } from '@/hooks/use-mobile-device';
+import { useWorkspaceOptional } from '@/lib/workspace-context';
 import { desktopDownloads } from '@/lib/desktop-downloads';
 import { useT } from '@/lib/i18n';
 import type { PairingCode } from '@/lib/types';
@@ -18,12 +18,25 @@ import { cn } from '@/lib/utils';
 import { Spinner } from '@/components/ui/spinner';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
+type Shell = 'unix' | 'powershell' | 'cmd';
+
 function SetupCommand({ command, disabled = false }: { command: string; disabled?: boolean }) {
   const t = useT();
   return (
     <div className="flex min-w-0 items-center gap-2 rounded-xl bg-[#101828] p-2.5 text-slate-100">
       <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap py-1 text-sm leading-6">{command}</code>
       <TerminalCopyButton text={command} label="onboarding.copyCommand" ariaLabel={t('connect.nodeCopyCommand')} disabled={disabled} />
+    </div>
+  );
+}
+
+/** Same box, but multi-line: `display` is what a screenshot shows, `copy` is what lands on the clipboard. */
+function SetupCommandBlock({ display, copy, disabled = false }: { display: string; copy?: string; disabled?: boolean }) {
+  const t = useT();
+  return (
+    <div className="flex min-w-0 items-start gap-2 rounded-xl bg-[#101828] p-2.5 text-slate-100">
+      <pre className="min-w-0 flex-1 overflow-x-auto py-1 font-mono text-xs leading-6 whitespace-pre">{display}</pre>
+      <TerminalCopyButton text={copy ?? display} label="onboarding.copyCommand" ariaLabel={t('connect.nodeCopyCommand')} disabled={disabled} />
     </div>
   );
 }
@@ -52,8 +65,6 @@ export function OnboardingPairingPanel({ pairing, onDismiss, onRegenerate, regen
       setDetailsOpen(true);
     }
   }, [methodRequest]);
-  const [os, setOs] = useState<'unix' | 'windows'>(() =>
-    typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent) ? 'windows' : 'unix');
   const [now, setNow] = useState(Date.now);
   const { isCopied, copyToClipboard } = useCopyToClipboard();
   useEffect(() => {
@@ -69,9 +80,30 @@ export function OnboardingPairingPanel({ pairing, onDismiss, onRegenerate, regen
       {expired ? t('connect.nodePairingExpired') : t('connect.nodePairingExpires', { minutes: Math.max(1, Math.ceil(remaining / 60000)) })}
     </Badge>
   );
-  const install = os === 'windows'
-    ? 'irm https://openagents.org/install.ps1 | iex'
-    : 'curl -fsSL https://openagents.org/install.sh | bash';
+  const [shell, setShell] = useState<Shell>(() =>
+    typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent) ? 'powershell' : 'unix');
+  // Optional: outside a provider the panel still renders, just without a real token.
+  const wsCtx = useWorkspaceOptional();
+  const workspace = wsCtx?.workspace;
+  const token = wsCtx?.token || '';
+  const origin = typeof window === 'undefined' ? '' : window.location.origin;
+  const workspaceKey = workspace?.slug || workspace?.workspaceId || '';
+  const maskedToken = token && token.length > 16
+    ? `${token.slice(0, 8)}${'•'.repeat(8)}${token.slice(-4)}`
+    : (token || '');
+  // One `export`/`$env:`/`set` flavour per shell — copy gives the real token, the
+  // screen shows it masked so a screenshot does not leak it.
+  const envLines = (secret: string) => (shell === 'unix'
+    ? [`export OA_ENDPOINT="${origin}"`, `export OA_WORKSPACE_ID="${workspaceKey}"`,
+       `export OA_WORKSPACE_TOKEN="${secret}"`, 'export OA_AGENT_NAME="my-agent"']
+    : shell === 'powershell'
+      ? [`$env:OA_ENDPOINT="${origin}"`, `$env:OA_WORKSPACE_ID="${workspaceKey}"`,
+         `$env:OA_WORKSPACE_TOKEN="${secret}"`, '$env:OA_AGENT_NAME="my-agent"']
+      : [`set OA_ENDPOINT=${origin}`, `set OA_WORKSPACE_ID=${workspaceKey}`,
+         `set OA_WORKSPACE_TOKEN=${secret}`, 'set OA_AGENT_NAME=my-agent']);
+  const envDisplay = envLines(maskedToken || '…').join('\n');
+  const envCopy = envLines(token || '<workspace-token>').join('\n');
+  const connectCommand = `agn device connect ${pairing.code}`;
 
   const details = fromAgent ? (
     <div className="min-w-0 space-y-2.5">
@@ -102,18 +134,7 @@ export function OnboardingPairingPanel({ pairing, onDismiss, onRegenerate, regen
         <div className="min-w-0 flex-1 space-y-2.5">
           <h3 className="text-sm font-semibold leading-7">{t(terminal ? 'onboarding.installCliTitle' : 'onboarding.installAppTitle')}</h3>
           {terminal ? (
-            <>
-              <ToggleGroup type="single" variant="outline" size="sm" value={os} aria-label={t('onboarding.setupOs')}
-                // Pressing the picked system again would clear it; one is always picked.
-                onValueChange={(next) => { if (next) setOs(next as typeof os); }}>
-                {(['unix', 'windows'] as const).map((value) => (
-                  <ToggleGroupItem key={value} value={value} className="text-xs">
-                    {t(value === 'unix' ? 'connect.nodeOsUnix' : 'connect.nodeOsWindows')}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-              <SetupCommand command={install} />
-            </>
+            <SetupCommand command="npm i -g @openagents-org/agent-launcher" />
           ) : isMobile ? (
             <p className="rounded-xl bg-muted/50 p-3 text-sm leading-6 text-muted-foreground">{t('onboarding.useComputerHint')}</p>
           ) : (
@@ -132,8 +153,28 @@ export function OnboardingPairingPanel({ pairing, onDismiss, onRegenerate, regen
         </div>
       </div>
 
+      {terminal && (
+        <div className="flex gap-3">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground">2</span>
+          <div className="min-w-0 flex-1 space-y-2.5">
+            <h3 className="text-sm font-semibold leading-7">{t('onboarding.envTitle')}</h3>
+            <ToggleGroup type="single" variant="outline" size="sm" value={shell} aria-label={t('onboarding.envShell')}
+              // Pressing the picked shell again would clear it; one is always picked.
+              onValueChange={(next) => { if (next) setShell(next as Shell); }}>
+              {(['unix', 'powershell', 'cmd'] as const).map((value) => (
+                <ToggleGroupItem key={value} value={value} className="text-xs">
+                  {t(value === 'unix' ? 'onboarding.shellUnix' : value === 'powershell' ? 'onboarding.shellPowershell' : 'onboarding.shellCmd')}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+            <SetupCommandBlock display={envDisplay} copy={envCopy} />
+            <p className="text-sm leading-6 text-muted-foreground">{t('onboarding.envHint')}</p>
+          </div>
+        </div>
+      )}
+
       <div className="flex gap-3">
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground">2</span>
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground">{terminal ? 3 : 2}</span>
         <div className="min-w-0 flex-1 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold leading-7">{t(terminal ? 'onboarding.connectCliTitle' : 'onboarding.enterAppCode')}</h3>
@@ -147,15 +188,8 @@ export function OnboardingPairingPanel({ pairing, onDismiss, onRegenerate, regen
                 {t(isCopied ? 'onboarding.codeCopied' : 'onboarding.copyCode')}
               </span>
           </button>
+          {terminal && <SetupCommandBlock display={connectCommand} disabled={expired} />}
           <p className="text-sm leading-6 text-muted-foreground">{t(terminal ? 'onboarding.connectCliHint' : 'onboarding.enterAppCodeHint')}</p>
-          {terminal && (
-            <Collapsible className="group/cli rounded-lg bg-muted/35 px-3 py-2.5">
-              <CollapsibleTrigger className="flex w-full items-center gap-1 rounded-sm text-left text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
-                <ChevronRight className="size-3.5 shrink-0 transition-transform group-data-[state=open]/cli:rotate-90" />{t('onboarding.cliPairingFallback')}
-              </CollapsibleTrigger>
-              <CollapsibleContent className="pt-3"><SetupCommand command={`agn device connect ${pairing.code}`} disabled={expired} /></CollapsibleContent>
-            </Collapsible>
-          )}
         </div>
       </div>
     </div>

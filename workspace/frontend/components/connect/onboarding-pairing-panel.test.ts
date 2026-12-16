@@ -25,9 +25,12 @@ afterEach(async () => {
 async function render(value = pairing, extra: Partial<React.ComponentProps<typeof OnboardingPairingPanel>> = {}) {
   await act(async () => root.render(React.createElement(I18nProvider, { initialLocale: 'en-US', hasStoredLocale: true, children: React.createElement(OnboardingPairingPanel, { pairing: value, ...extra }) })));
 }
-/** The folded "pair from the command line" fallback under the code. */
-function fallback() {
-  return container.querySelector<HTMLButtonElement>('[data-slot="collapsible-trigger"]')!;
+/** Command blocks: single-line commands are <code>, the multi-line env / connect blocks are <pre>. */
+function commandTexts() {
+  return [
+    ...[...container.querySelectorAll('code')].map(c => c.textContent || ''),
+    ...[...container.querySelectorAll('pre')].map(p => p.textContent || ''),
+  ];
 }
 function button(text: string) {
   // A setup method is a radio card: its button sits in a label that carries the text.
@@ -46,22 +49,24 @@ it('keeps desktop setup focused, and copies the pairing code', async () => {
   expect(copy).toHaveBeenCalledWith('TEST-CODE');
   expect(button('TEST-CODE').textContent).toContain('Copied');
 });
-it('starts with command-line setup and switches the install command for Windows', async () => {
+it('walks through CLI, environment variables and the pairing command', async () => {
   await render();
   expect(isOn(button('Command line'))).toBe(true);
   expect(container.textContent).not.toContain('Recommended');
-  expect(fallback().getAttribute('aria-expanded')).toBe('false');
-  expect([...container.querySelectorAll('code')].map(c => c.textContent)).not.toContain('agn device connect TEST-CODE');
-  await act(async () => fallback().click());
-  expect(button('TEST-CODE').disabled).toBe(false);
+  // 1 install CLI · 2 env vars · 3 pairing command, all on screen without unfolding anything.
+  expect(container.querySelector('code')?.textContent).toBe('npm i -g @openagents-org/agent-launcher');
+  const envBlock = [...container.querySelectorAll('pre')][0]?.textContent || '';
+  expect(envBlock).toContain('export OA_ENDPOINT=');
+  expect(envBlock).toContain('export OA_WORKSPACE_TOKEN=');
+  expect([...container.querySelectorAll('pre')][1]?.textContent).toBe('agn device connect TEST-CODE');
   await act(async () => button('TEST-CODE').click());
   expect(copy).toHaveBeenCalledWith('TEST-CODE');
   expect(container.querySelectorAll('a')).toHaveLength(0);
-  expect([...container.querySelectorAll('code')].map(c => c.textContent)).toEqual([
-    'curl -fsSL https://openagents.org/install.sh | bash', 'agn device connect TEST-CODE',
-  ]);
-  await act(async () => button('Windows').click());
-  expect(container.querySelector('code')?.textContent).toBe('irm https://openagents.org/install.ps1 | iex');
+  // The env block follows the shell toggle.
+  await act(async () => button('PowerShell').click());
+  expect([...container.querySelectorAll('pre')][0]?.textContent).toContain('$env:OA_ENDPOINT=');
+  await act(async () => button('CMD').click());
+  expect([...container.querySelectorAll('pre')][0]?.textContent).toContain('set OA_ENDPOINT=');
   await act(async () => button('Desktop app').click());
   expect(container.querySelectorAll('a')).toHaveLength(3);
 });
@@ -73,10 +78,9 @@ it('stops offering an expired pairing code on both setup paths', async () => {
   expect(container.querySelector('[role="status"]')?.textContent).toContain('Code expired');
   await act(async () => button('Command line').click());
   expect(button('TEST-CODE').disabled).toBe(true);
-  await act(async () => fallback().click());
   const copies = container.querySelectorAll<HTMLButtonElement>('button[aria-label="Copy command"]');
-  expect(copies[0].disabled).toBe(false);
-  expect(copies[1].disabled).toBe(true);
+  // env block stays copyable when the code expires; the connect command does not.
+  expect(copies[copies.length - 1].disabled).toBe(true);
 });
 
 
@@ -85,7 +89,7 @@ it.each(['Command line', 'Desktop app'])('renews an expired code without resetti
   const expired = { ...pairing, expiresAt: new Date(Date.now() - 1000).toISOString() };
   await render(expired, { onRegenerate: renew });
   await act(async () => button(method).click());
-  if (method === 'Command line') await act(async () => button('Windows').click());
+  if (method === 'Command line') await act(async () => button('PowerShell').click());
   expect(button('TEST-CODE').disabled).toBe(true);
   await act(async () => button('Get a new code').click());
   expect(renew).toHaveBeenCalledTimes(1);
@@ -97,8 +101,8 @@ it.each(['Command line', 'Desktop app'])('renews an expired code without resetti
   await render({ ...pairing, code: 'NEWX-CODE' }, { onRegenerate: renew });
   expect(isOn(button(method))).toBe(true);
   if (method === 'Command line') {
-    expect(isOn(button('Windows'))).toBe(true);
-    expect(container.querySelector('code')?.textContent).toContain('install.ps1');
+    expect(isOn(button('PowerShell'))).toBe(true);
+    expect(commandTexts()[0]).toContain('$env:OA_ENDPOINT=');
   } else expect(container.querySelectorAll('a')).toHaveLength(3);
   expect(button('NEWX-CODE').disabled).toBe(false);
   await act(async () => button('NEWX-CODE').click());

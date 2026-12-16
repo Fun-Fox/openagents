@@ -366,6 +366,11 @@ export function useWorkspace() {
   return ctx;
 }
 
+/** Same value, but null outside a provider — for components that also render standalone (tests, marketing previews). */
+export function useWorkspaceOptional(): WorkspaceContextValue | null {
+  return useContext(WorkspaceContext);
+}
+
 /** The person is looking at this window (visible and focused). */
 function windowAttentive(): boolean {
   return typeof document !== 'undefined' && document.visibilityState === 'visible' && document.hasFocus();
