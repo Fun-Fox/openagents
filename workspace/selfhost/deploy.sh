@@ -18,7 +18,9 @@ HTTPS_PORT="${OA_HTTPS_PORT:-8443}"
 HOST="${OA_HOST:-172.25.0.30}"
 ORIGIN="https://${HOST}:${HTTPS_PORT}"
 NEW_BUILD="5LisSTmaTP_mQzFmqCLH1"
-TOKEN="oBfweVGdiYUD40MOVSaxCT9_9GkXjeVgLOYWeIQh6Fs"
+# 工作区 token 不入库：优先环境变量，其次服务器 .env 里的 WORKSPACE_TOKEN。
+# 页面「设置 → 复制 Token」可取到；没有就跳过带鉴权的探针（第 5 项）。
+TOKEN="${OA_WORKSPACE_TOKEN:-}"
 WS="85a39a2d-dff4-4f86-9015-01ffbf9fbdc5"
 SLUG="445b9b0d"
 
@@ -90,6 +92,12 @@ grep -n '^PUBLIC_URL\|^DOMAIN\|^HTTPS_\|^LOCAL_OWNER' .env
 if ! grep -q "^LOCAL_OWNER_NAME=PoC Leader" .env; then
   echo "   · 注意：LOCAL_OWNER_NAME 已是「$(grep '^LOCAL_OWNER_NAME=' .env | cut -d= -f2-)」，保留你的设置"
 fi
+
+# token 只从环境或 .env 取，不写死在脚本里
+if [ -z "${TOKEN:-}" ]; then
+  TOKEN="$(grep -E '^WORKSPACE_TOKEN=' .env 2>/dev/null | head -1 | cut -d= -f2- || true)"
+fi
+[ -n "${TOKEN:-}" ] || echo "   · 未提供工作区 token（OA_WORKSPACE_TOKEN 或 .env 的 WORKSPACE_TOKEN），第 5 项只做免鉴权检查"
 
 # ---------------------------------------------------------------- 安装基线
 echo "==> 安装部署基线（覆盖 Caddyfile 与 compose）"
@@ -164,14 +172,18 @@ else
 fi
 
 echo "[5/7] 身份 / MCP / 邀请链接"
-curl -sk -H "X-Workspace-Token: $TOKEN" "$HTTPS_BASE/v1/workspaces/$WS/me" | head -c 200; echo
-curl -sk -H "X-Workspace-Token: $TOKEN" "$HTTPS_BASE/v1/account/hub-credentials" | head -c 200; echo
-resp=$(curl -sk -X POST -H "X-Workspace-Token: $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"email":"probe@example.invalid","role":"member"}' "$HTTPS_BASE/v1/workspaces/$WS/invites")
-echo "$resp" | head -c 200; echo
-echo "$resp" | grep -q "$HOST" && echo "     邀请链接指向本机 ✓" || echo "     邀请链接可能仍指向官方域名 ✗"
-iid=$(echo "$resp" | sed -n 's/.*"inviteId":"\([^"]*\)".*/\1/p')
-[ -n "${iid:-}" ] && curl -sk -X DELETE -H "X-Workspace-Token: $TOKEN" "$HTTPS_BASE/v1/workspaces/$WS/invites/$iid" >/dev/null && echo "     探针邀请已清理"
+if [ -z "${TOKEN:-}" ]; then
+  echo "     ⚠ 没有 token，跳过带鉴权的探针（如需完整检查：OA_WORKSPACE_TOKEN=... sudo -E bash deploy.sh）"
+else
+  curl -sk -H "X-Workspace-Token: $TOKEN" "$HTTPS_BASE/v1/workspaces/$WS/me" | head -c 200; echo
+  curl -sk -H "X-Workspace-Token: $TOKEN" "$HTTPS_BASE/v1/account/hub-credentials" | head -c 200; echo
+  resp=$(curl -sk -X POST -H "X-Workspace-Token: $TOKEN" -H 'Content-Type: application/json' \
+    -d '{"email":"probe@example.invalid","role":"member"}' "$HTTPS_BASE/v1/workspaces/$WS/invites")
+  echo "$resp" | head -c 200; echo
+  echo "$resp" | grep -q "$HOST" && echo "     邀请链接指向本机 ✓" || echo "     邀请链接可能仍指向官方域名 ✗"
+  iid=$(echo "$resp" | sed -n 's/.*"inviteId":"\([^"]*\)".*/\1/p')
+  [ -n "${iid:-}" ] && curl -sk -X DELETE -H "X-Workspace-Token: $TOKEN" "$HTTPS_BASE/v1/workspaces/$WS/invites/$iid" >/dev/null && echo "     探针邀请已清理"
+fi
 
 echo "[6/7] 内置浏览器（容器内 Chromium）"
 "${COMPOSE[@]}" exec -T backend sh -c 'ls /root/.cache/ms-playwright' 2>/dev/null | grep -q chromium \
