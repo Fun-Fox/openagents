@@ -846,7 +846,7 @@ def _is_failure_report(event: Event) -> bool:
     return kind in _FAILED_STATUS_KINDS or payload.get("message_type") == "error"
 
 
-def _extract_mentions(content: str, known_agents: List[str]) -> List[str]:
+def _extract_mentions(content: str, known_agents: List[str], aliases: Optional[dict] = None) -> List[str]:
     """Parse @agent-name mentions from message text, validated against known agents.
 
     Matches known handles directly, so CJK text right after a mention
@@ -855,7 +855,7 @@ def _extract_mentions(content: str, known_agents: List[str]) -> List[str]:
     """
     if not content or not known_agents:
         return []
-    return _explicit_human_mentions(content, known_agents)
+    return _explicit_human_mentions(content, known_agents, aliases)
 
 
 def _agent_aliases(known_agents: List[str], members=None) -> dict:
@@ -880,6 +880,24 @@ def _agent_aliases(known_agents: List[str], members=None) -> dict:
     return aliases
 
 
+def _leading_mention_match(
+    content: str, known_agents: List[str], aliases: Optional[dict] = None,
+):
+    """Return (matched text, canonical agent name, end index) for a leading @name."""
+    if not content:
+        return None
+    table = aliases or {name: name for name in known_agents}
+    keys = list(table) if aliases else list(known_agents)
+    if not keys:
+        return None
+    # Known names, longest first, so "@codex看一下" (CJK right after) still matches.
+    handles = "|".join(re.escape(name) for name in sorted(keys, key=len, reverse=True))
+    m = re.match(rf"^\s*@({handles})(?![a-zA-Z0-9_@+-]|\.[a-zA-Z0-9_])", content)
+    if not m:
+        return None
+    return m.group(1), table[m.group(1)], m.end()
+
+
 def _extract_leading_mention(
     content: str, known_agents: List[str], aliases: Optional[dict] = None,
 ) -> Optional[str]:
@@ -888,15 +906,8 @@ def _extract_leading_mention(
     ``aliases`` widens the accepted spellings to display names; without it only
     handles match.
     """
-    if not content:
-        return None
-    table = aliases or {name: name for name in known_agents}
-    if not table:
-        return None
-    # Known names, longest first, so "@codex看一下" (CJK right after) still matches.
-    handles = "|".join(re.escape(name) for name in sorted(table, key=len, reverse=True))
-    m = re.match(rf"^\s*@({handles})(?![a-zA-Z0-9_@+-]|\.[a-zA-Z0-9_])", content)
-    return table[m.group(1)] if m else None
+    hit = _leading_mention_match(content, known_agents, aliases)
+    return hit[1] if hit else None
 
 
 def _member_is_online(m) -> bool:
@@ -1346,16 +1357,22 @@ def _routing_choice(event, candidates):
     return []
 
 
-def _explicit_human_mentions(content, known_agents):
+def _explicit_human_mentions(content, known_agents, aliases: Optional[dict] = None):
     # Code examples and email addresses are not agent mention tags.
     text = re.sub(r"```[\s\S]*?```|`[^`]*`", "", content)
     if not known_agents:
         return []
+    # Handles always count; a unique display name counts too, so "@平台运营"
+    # reaches the agent whose handle is Platform_Operator after a rename.
+    table = aliases or {name: name for name in known_agents}
+    keys = list(table) if aliases else list(known_agents)
+    if not keys:
+        return []
     # CJK text need not put spaces around mentions. Match known handles while
     # keeping ASCII email addresses and longer handles out of the match.
-    handles = "|".join(re.escape(name) for name in sorted(known_agents, key=len, reverse=True))
+    handles = "|".join(re.escape(name) for name in sorted(keys, key=len, reverse=True))
     names = re.findall(rf"(?<![a-zA-Z0-9_@.+-])@({handles})(?![a-zA-Z0-9_@+-]|\.[a-zA-Z0-9_])", text)
-    return list(dict.fromkeys(names))
+    return list(dict.fromkeys(table[name] for name in names))
 
 
 def _named_agent_recipient(content, members, human_names=()):
@@ -1390,12 +1407,12 @@ def _has_response_mode(channel) -> bool:
     return not channel.name.startswith(("dm:", "routine:", "routines:", "task:"))
 
 
-async def _conversation_targets(event, channel, db, workspace, known_agents):
+async def _conversation_targets(event, channel, db, workspace, known_agents, aliases: Optional[dict] = None):
     """None defers agent coordination; [] explicitly means no agent response."""
     if not _has_response_mode(channel):
         return None
     content = str((event.payload or {}).get("content") or "")
-    lead = _extract_leading_mention(content, known_agents)
+    lead = _extract_leading_mention(content, known_agents, aliases)
     if (event.source or "").startswith("openagents:"):
         if (channel.response_mode or "proactive") != "passive":
             return None
@@ -1407,16 +1424,22 @@ async def _conversation_targets(event, channel, db, workspace, known_agents):
         # Consecutive leading mentions address multiple agents in either mode.
         targets = []
         remaining = content.lstrip()
-        while (name := _extract_leading_mention(remaining, known_agents)):
+        while (hit := _leading_mention_match(remaining, known_agents, aliases)):
+            _, name, end = hit
             if name not in targets:
                 targets.append(name)
-            remaining = re.sub(r"^\s*(?:(?:,|and\b|&)\s*)?(?=@)", "", remaining[len(name) + 1:]).lstrip()
+            remaining = re.sub(r"^\s*(?:(?:,|and\b|&)\s*)?(?=@)", "", remaining[end:]).lstrip()
+        # A leading @ must not swallow the rest of the message: "@a 你做甲，
+        # @b 你做乙" addresses both. Union with every other mention in the text.
+        for name in _explicit_human_mentions(content, known_agents, aliases):
+            if name not in targets:
+                targets.append(name)
         return targets
     # An @agent anywhere in a person's message addresses that agent, in either
     # mode: "看一下这个 @codex" means the same as "@codex 看一下这个".
     if event.metadata.get("blocked_agents"):
         return []  # Never redirect a denied explicit request to someone else.
-    mentions = _explicit_human_mentions(content, known_agents)
+    mentions = _explicit_human_mentions(content, known_agents, aliases)
     if (channel.response_mode or "proactive") == "passive":
         return mentions
     if _addresses_people_only(event) and not mentions:
@@ -2439,7 +2462,8 @@ async def _handle_message_posted(event: Event, ctx: PipelineContext) -> Optional
             from app.services.visibility import Viewer, hidden_agent_names
             hidden = hidden_agent_names(db, str(workspace.id), Viewer(False, _sender_email), all_members)
             known_agents = [name for name in known_agents if name not in hidden]
-    mentions = _extract_mentions(content, known_agents)
+    aliases = _agent_aliases(known_agents, all_members)
+    mentions = _extract_mentions(content, known_agents, aliases)
 
     # Auto-name channel from first human message if title is default/empty
     if event.source.startswith("human:") and channel:
@@ -2485,7 +2509,7 @@ async def _handle_message_posted(event: Event, ctx: PipelineContext) -> Optional
             if is_yumi(db, workspace.id, step_agent):
                 step_agent = None
             if step_agent and (source.startswith("system:") or source.startswith("human:")):
-                conversation_targets = (await _conversation_targets(event, channel, db, workspace, [step_agent])) if source.startswith("human:") else None
+                conversation_targets = (await _conversation_targets(event, channel, db, workspace, [step_agent], aliases)) if source.startswith("human:") else None
                 targets = conversation_targets if conversation_targets is not None else [step_agent]
                 targets = targets or ["__no_response__"]
                 # Make sure the step's agent is a participant so it polls this channel.
@@ -2533,7 +2557,7 @@ async def _handle_message_posted(event: Event, ctx: PipelineContext) -> Optional
         event, content, known_agents, exclude=protected,
         # Handles plus unique display names, so "@平台运营" reaches the agent
         # whose handle is Platform_Operator after a rename.
-        aliases=_agent_aliases(known_agents, all_members),
+        aliases=aliases,
     )
 
     if protected and any(m in protected for m in mentions):
@@ -2580,7 +2604,7 @@ async def _handle_message_posted(event: Event, ctx: PipelineContext) -> Optional
         if p.agent_name != "__no_response__" and p.agent_name not in protected
     ]
     conversation_targets = director_targets if director_targets is not None else await _conversation_targets(
-        event, channel, db, workspace, [n for n in known_agents if n not in protected]
+        event, channel, db, workspace, [n for n in known_agents if n not in protected], aliases
     )
     if event.source.startswith("openagents:") and _agent_chat_stopped(db, workspace, channel):
         # The user stopped this thread. Route nothing from one agent to

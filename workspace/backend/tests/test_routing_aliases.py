@@ -4,7 +4,12 @@ matches its handle ("Platform_Operator"). These cover that translation; they are
 pure functions, no database."""
 from types import SimpleNamespace
 
-from app.mods.workspace_mod import _agent_aliases, _explicit_agent_targets, _extract_leading_mention
+from app.mods.workspace_mod import (
+    _agent_aliases,
+    _explicit_agent_targets,
+    _explicit_human_mentions,
+    _extract_leading_mention,
+)
 
 MEMBERS = [
     SimpleNamespace(agent_name="Platform_Operator", display_name="平台运营"),
@@ -48,3 +53,22 @@ def test_unknown_target_is_recorded_not_woken():
     aliases = _agent_aliases(KNOWN, MEMBERS)
     assert _explicit_agent_targets(event, "", KNOWN, aliases=aliases) == []
     assert event.metadata["routing_dropped"] == ["运营"]
+
+
+def test_human_mentions_resolve_display_names_anywhere():
+    # A person repeats the display names: the first @ is a chip (handle), the
+    # second is plain text. Both must reach their agents.
+    aliases = _agent_aliases(KNOWN, MEMBERS)
+    text = "@MCP开发 你是平台 mcp 开发，测试 @平台运营 你负责部署与用户测试"
+    assert _explicit_human_mentions(text, KNOWN, aliases) == ["RPA_Develop", "Platform_Operator"]
+
+
+def test_human_mentions_dedupe_handle_and_display_name():
+    aliases = _agent_aliases(KNOWN, MEMBERS)
+    text = "@Platform_Operator 和 @平台运营 是同一个人"
+    assert _explicit_human_mentions(text, KNOWN, aliases) == ["Platform_Operator"]
+
+
+def test_human_mentions_ignore_code_spans():
+    aliases = _agent_aliases(KNOWN, MEMBERS)
+    assert _explicit_human_mentions("`@平台运营` 只是示例", KNOWN, aliases) == []
