@@ -858,14 +858,45 @@ def _extract_mentions(content: str, known_agents: List[str]) -> List[str]:
     return _explicit_human_mentions(content, known_agents)
 
 
-def _extract_leading_mention(content: str, known_agents: List[str]) -> Optional[str]:
-    """Return the agent name if the message starts with @agent-name, else None."""
-    if not content or not known_agents:
+def _agent_aliases(known_agents: List[str], members=None) -> dict:
+    """Every spelling a message may use for an agent → its canonical agent_name.
+
+    Handles (agent_name) always resolve. A display name resolves only when
+    exactly one agent owns it: an agent renamed to "平台运营" keeps the handle
+    "Platform_Operator", and a message that says "@平台运营" must reach it — but
+    a label two agents share is ambiguous, and waking a guess is worse than
+    letting the router decide.
+    """
+    aliases = {name: name for name in known_agents}
+    owners = {}
+    for member in members or []:
+        name = getattr(member, "agent_name", None)
+        label = (getattr(member, "display_name", None) or "").strip()
+        if name in aliases and label and label not in aliases:
+            owners.setdefault(label, set()).add(name)
+    for label, names in owners.items():
+        if len(names) == 1:
+            aliases[label] = next(iter(names))
+    return aliases
+
+
+def _extract_leading_mention(
+    content: str, known_agents: List[str], aliases: Optional[dict] = None,
+) -> Optional[str]:
+    """Return the canonical agent name if the message starts with @<name>, else None.
+
+    ``aliases`` widens the accepted spellings to display names; without it only
+    handles match.
+    """
+    if not content:
         return None
-    # Known handles, longest first, so "@codex看一下" (CJK right after) still matches.
-    handles = "|".join(re.escape(name) for name in sorted(known_agents, key=len, reverse=True))
+    table = aliases or {name: name for name in known_agents}
+    if not table:
+        return None
+    # Known names, longest first, so "@codex看一下" (CJK right after) still matches.
+    handles = "|".join(re.escape(name) for name in sorted(table, key=len, reverse=True))
     m = re.match(rf"^\s*@({handles})(?![a-zA-Z0-9_@+-]|\.[a-zA-Z0-9_])", content)
-    return m.group(1) if m else None
+    return table[m.group(1)] if m else None
 
 
 def _member_is_online(m) -> bool:
@@ -1077,6 +1108,7 @@ def _fallback_targets(event, channel, mentions: List[str], online_names: set = N
 
 def _explicit_agent_targets(
     event, content: str, known_agents: List[str], exclude: Optional[set] = None,
+    aliases: Optional[dict] = None,
 ) -> Optional[List[str]]:
     """Deterministic targets for an AGENT message that addresses someone
     explicitly; None when it doesn't (caller falls back to the router).
@@ -1089,24 +1121,37 @@ def _explicit_agent_targets(
         @mentions in its reply; an empty list means "nobody").
       • a LEADING @mention ("@bob can you verify?") — the message opens by
         addressing one agent.
-    Self-targets and unknown names are dropped. Names in ``exclude`` are
-    dropped too — but the message still counts as explicitly addressed, so
-    an agent addressing only an excluded name wakes nobody rather than
-    falling through to the router.
+    Names are resolved through ``aliases`` (handles plus unique display names)
+    so a renamed agent is reached by the label the sender sees. Self-targets
+    and names nobody owns are dropped — the latter recorded on the event so a
+    silent hand-off can be explained later. Names in ``exclude`` are dropped
+    too — but the message still counts as explicitly addressed, so an agent
+    addressing only an excluded name wakes nobody rather than falling through
+    to the router.
     """
     source = event.source or ""
     if not source.startswith("openagents:"):
         return None
     sender = source[len("openagents:"):]
     excluded = exclude or set()
+    table = aliases or {name: name for name in known_agents}
     declared = (event.metadata or {}).get("explicit_targets")
     if isinstance(declared, list):
-        known = set(known_agents)
-        return [
-            t for t in declared
-            if isinstance(t, str) and t in known and t != sender and t not in excluded
-        ]
-    lead = _extract_leading_mention(content, known_agents)
+        targets, dropped = [], []
+        for entry in declared:
+            if not isinstance(entry, str):
+                continue
+            canonical = table.get(entry.strip())
+            if not canonical:
+                dropped.append(entry.strip())
+                continue
+            if canonical == sender or canonical in excluded or canonical in targets:
+                continue
+            targets.append(canonical)
+        if dropped:
+            event.metadata["routing_dropped"] = list(dict.fromkeys(dropped))
+        return targets
+    lead = _extract_leading_mention(content, known_agents, table)
     if lead and lead != sender:
         return [] if lead in excluded else [lead]
     return None
@@ -2484,7 +2529,12 @@ async def _handle_message_posted(event: Event, ctx: PipelineContext) -> Optional
     # Personal Yumi may only respond in a legacy personal/welcome conversation.
     # Old group memberships do not grant permission to invoke it.
     protected = builtin_names
-    explicit = _explicit_agent_targets(event, content, known_agents, exclude=protected)
+    explicit = _explicit_agent_targets(
+        event, content, known_agents, exclude=protected,
+        # Handles plus unique display names, so "@平台运营" reaches the agent
+        # whose handle is Platform_Operator after a rename.
+        aliases=_agent_aliases(known_agents, all_members),
+    )
 
     if protected and any(m in protected for m in mentions):
         mentions = [m for m in mentions if m not in protected]

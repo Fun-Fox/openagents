@@ -142,6 +142,38 @@ function describeAvailability(agent, a) {
   return bits.join(' · ') + (hint ? `\n${hint}` : '');
 }
 
+/**
+ * Resolve what the caller typed to the workspace's canonical handle.
+ *
+ * Agents see the display name a person renamed the agent to ("平台运营") and
+ * repeat it, but routing matches handles ("Platform_Operator") — a hand-off
+ * spelled with the label used to be dropped without a trace. An unavailable
+ * roster leaves the name untouched rather than blocking the send.
+ */
+async function resolveRecipient(server, to) {
+  const wanted = cleanName(to);
+  if (!wanted) throw new Error('to_agent is required');
+  let agents = null;
+  try {
+    const data = await server.ws.getAgents(server.workspaceId, server.token);
+    agents = (data && data.agents) || data;
+  } catch {
+    agents = null; // Roster lookup failed: send as-is and let routing answer.
+  }
+  if (!Array.isArray(agents) || !agents.length) return wanted;
+  if (agents.some((a) => a.agentName === wanted)) return wanted;
+  const norm = (v) => String(v || '').trim().toLowerCase();
+  const matches = agents.filter((a) => norm(a.displayName) === norm(wanted));
+  if (matches.length === 1) return matches[0].agentName;
+  if (matches.length > 1) {
+    throw new Error(
+      `"${wanted}" is the display name of several agents (${matches.map((a) => a.agentName).join(', ')}); use the @handle.`,
+    );
+  }
+  const known = agents.map((a) => a.agentName).filter(Boolean);
+  throw new Error(`No agent "${wanted}" in this workspace. Use one of: ${known.join(', ') || '(none connected)'}.`);
+}
+
 async function handle(server, name, args, helpers) {
   const { text } = helpers;
   args = args || {};
@@ -154,7 +186,8 @@ async function handle(server, name, args, helpers) {
     }
 
     case 'workspace_handoff': {
-      const { handoff, content } = buildHandoff(server.agentName, args);
+      const to = await resolveRecipient(server, args.to_agent);
+      const { handoff, content } = buildHandoff(server.agentName, { ...args, to_agent: to });
       if (handoff.to === handoff.from) throw new Error('You cannot hand work to yourself');
       const event = {
         type: 'workspace.message.posted',
@@ -167,10 +200,17 @@ async function handle(server, name, args, helpers) {
       const result = await server.ws.sendEvent(server.workspaceId, event, server.token);
       const targets = (result && result.metadata && result.metadata.target_agents) || [];
       const delivered = targets.includes(handoff.to);
+      if (!delivered) {
+        // The message exists but nobody was woken: say so instead of reporting
+        // a hand-off that will never be picked up.
+        throw new Error(
+          `Hand-off to @${handoff.to} was posted but nobody was woken (the thread routed it to: ${targets.join(', ') || 'nobody'}). ` +
+          `Do not resend it — the message is already in the thread. Tell the user this hand-off did not reach @${handoff.to}.`,
+        );
+      }
       return text(
-        `Handed off to @${handoff.to}${delivered ? '' : ' (warning: the workspace did not route it — is that agent in this workspace?)'}. ` +
-        `Next owner: ${handoff.next_owner}. End your turn now unless you have other work; ` +
-        `@${handoff.to} will reply in this thread.`,
+        `Handed off to @${handoff.to}. Next owner: ${handoff.next_owner}. ` +
+        `End your turn now unless you have other work; @${handoff.to} will reply in this thread.`,
       );
     }
 

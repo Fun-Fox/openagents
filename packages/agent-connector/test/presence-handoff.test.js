@@ -242,13 +242,44 @@ describe('workspace_handoff tool', () => {
     assert.doesNotMatch(res.content[0].text, /warning/);
   });
 
-  it('warns when the workspace did not route the hand-off', async () => {
+  it('fails loudly when the workspace did not route the hand-off', async () => {
     const server = {
       ws: { sendEvent: async () => ({ metadata: { target_agents: ['__no_response__'] } }) },
       workspaceId: 'w', channelName: 'c', agentName: 'a', token: 't',
     };
-    const res = await handoffTools.handle(server, 'workspace_handoff', { to_agent: 'ghost', request: 'x' }, { text });
-    assert.match(res.content[0].text, /warning/);
+    await assert.rejects(
+      () => handoffTools.handle(server, 'workspace_handoff', { to_agent: 'ghost', request: 'x' }, { text }),
+      /was posted but nobody was woken/,
+    );
+  });
+
+  it('resolves a renamed agent\u2019s display name to its handle', async () => {
+    const sent = [];
+    const server = {
+      ws: {
+        getAgents: async () => [{ agentName: 'Platform_Operator', displayName: '平台运营' }],
+        sendEvent: async (ws, event) => { sent.push(event); return { metadata: { target_agents: ['Platform_Operator'] } }; },
+      },
+      workspaceId: 'w', channelName: 'c', agentName: 'RPA_Develop', token: 't',
+    };
+    const res = await handoffTools.handle(server, 'workspace_handoff', {
+      to_agent: '平台运营', request: '部署灰度',
+    }, { text });
+    assert.equal(sent[0].payload.handoff.to, 'Platform_Operator');
+    assert.ok(sent[0].payload.content.startsWith('@Platform_Operator 部署灰度'));
+    assert.deepEqual(sent[0].metadata.explicit_targets, ['Platform_Operator']);
+    assert.match(res.content[0].text, /Handed off to @Platform_Operator/);
+  });
+
+  it('rejects a name no agent owns and lists the handles', async () => {
+    const server = {
+      ws: { getAgents: async () => [{ agentName: 'Platform_Operator', displayName: '平台运营' }] },
+      workspaceId: 'w', channelName: 'c', agentName: 'RPA_Develop', token: 't',
+    };
+    await assert.rejects(
+      () => handoffTools.handle(server, 'workspace_handoff', { to_agent: '运营', request: 'x' }, { text }),
+      /No agent "运营" in this workspace. Use one of: Platform_Operator/,
+    );
   });
 
   it('refuses a self hand-off and ignores names it does not own', async () => {
