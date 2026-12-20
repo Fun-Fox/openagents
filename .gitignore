@@ -270,3 +270,6 @@ tests/end_to_end/agents.config.json
 
 # Reviewed production dependency constraints
 !workspace/backend/requirements.production.lock
+
+# 自托管离线部署包产物（镜像 tar、生成的 BUILD.txt）
+workspace/selfhost/dist/

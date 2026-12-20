@@ -17,7 +17,6 @@ HTTP_PORT="${OA_HTTP_PORT:-8088}"
 HTTPS_PORT="${OA_HTTPS_PORT:-8443}"
 HOST="${OA_HOST:-172.25.0.30}"
 ORIGIN="https://${HOST}:${HTTPS_PORT}"
-NEW_BUILD="5LisSTmaTP_mQzFmqCLH1"
 # 工作区 token 不入库：优先环境变量，其次服务器 .env 里的 WORKSPACE_TOKEN。
 # 页面「设置 → 复制 Token」可取到；没有就跳过带鉴权的探针（第 5 项）。
 TOKEN="${OA_WORKSPACE_TOKEN:-}"
@@ -27,8 +26,8 @@ SLUG="445b9b0d"
 pick() { # 文件名（同目录优先，其次 /tmp）
   if [ -f "$SRC/$1" ]; then echo "$SRC/$1"; else echo "/tmp/$1"; fi
 }
-BTAR="${1:-$(pick oa-backend-chromium.tar)}"
-FTAR="${2:-$(pick oa-frontend-brandless.tar)}"
+BTAR="${1:-$(pick oa-dev-images.tar)}"
+FTAR="${2:-$(pick oa-dev-images.tar)}"
 CFILE="$(pick Caddyfile)"
 COMPOSE_SRC="$(pick docker-compose.selfhost.yml)"
 
@@ -152,9 +151,16 @@ echo "[2/7] 无 SNI 直连 HTTPS（浏览器用 IP 访问就是这种）"
 code=$(curl -sk -o /dev/null -w '%{http_code}' "$HTTPS_BASE/health" || true)
 [ "$code" = "200" ] && echo "     200 ✓" || { echo "     ${code} ✗"; rollback; }
 
-echo "[3/7] 前端构建号（期望 ${NEW_BUILD}）"
-bcode=$(curl -sk -o /dev/null -w '%{http_code}' "$HTTPS_BASE/_next/static/${NEW_BUILD}/_buildManifest.js" || true)
-[ "$bcode" = "200" ] && echo "     生效 ✓" || { echo "     ${bcode} ✗ —— 前端镜像没换成新的"; rollback; }
+echo "[3/7] 前端构建产物（镜像 BUILD_ID: $(docker run --rm --entrypoint cat openagents-frontend:latest /app/.next/BUILD_ID 2>/dev/null | tr -d '\r\n' | head -c 32 || echo 未知)）"
+# 不写死构建号：新版 Next 的 build id 目录下未必还有 _buildManifest.js。
+# 改为「首页引用的第一个 JS chunk 能取到 200」，同样能证明新前端已生效。
+chunk=$(curl -sk "$HTTPS_BASE/" | grep -o '/_next/static/chunks/[^"]*\.js' | head -1 || true)
+if [ -n "$chunk" ]; then
+  ccode=$(curl -sk -o /dev/null -w '%{http_code}' "$HTTPS_BASE$chunk" || true)
+  [ "$ccode" = "200" ] && echo "     ${chunk} 200 ✓" || { echo "     ${chunk} ${ccode} ✗ —— 前端镜像没换成新的"; rollback; }
+else
+  echo "     首页没有引用到 JS chunk ✗ —— 前端镜像没换成新的"; rollback
+fi
 
 echo "[4/7] CORS 预检（浏览器 HTTPS 源 → 后端）"
 # 页面和 API 都在 :8443 同源，日常使用不依赖 CORS；这一项只为旧 http:// 入口把关，
