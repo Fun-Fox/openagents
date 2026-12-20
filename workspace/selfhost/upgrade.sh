@@ -118,13 +118,19 @@ sleep 3
 say "9. 自检"
 wait_http "${BASE}/health" 200 90 && echo "   [1/4] HTTP /health 200 ✓" || { echo "   [1/4] HTTP /health 失败 ✗"; rollback; }
 wait_http "${SBASE}/" 200 90 && echo "   [2/4] HTTPS 首页 200 ✓" || { echo "   [2/4] HTTPS 首页失败 ✗（看 docker compose logs caddy，或 .env 的 HTTPS_HOST / Caddyfile 的 default_sni）"; rollback; }
-chunk=$(curl -sk "${SBASE}/" | grep -o '/_next/static/chunks/[^"]*\.js' | head -1 || true)
-if [ -n "$chunk" ]; then
-  ccode=$(curl -sk -o /dev/null -w '%{http_code}' "${SBASE}${chunk}" || true)
-  [ "$ccode" = "200" ] && echo "   [3/4] 前端产物 ${chunk} 200 ✓" || { echo "   [3/4] 前端产物 ${ccode} ✗ —— 镜像没换成新的"; rollback; }
+# [3/4] 用「容器镜像 ID == 新镜像 ID」判断新版前端是否真的上了线。
+# 不再依赖首页 HTML 里是否出现 JS chunk：前端首页可能是重定向壳/客户端渲染，
+# 那种情况下抓不到 chunk 会把成功判成失败（曾因此误回滚两次）。
+fe_id=$(docker inspect -f '{{.Id}}' openagents-frontend:latest 2>/dev/null || true)
+run_id=$("${COMPOSE[@]}" ps -q frontend 2>/dev/null | head -1 | xargs -r docker inspect -f '{{.Image}}' 2>/dev/null || true)
+if [ -n "$fe_id" ] && [ "$fe_id" = "$run_id" ]; then
+  echo "   [3/4] 前端容器已切到新镜像（${fe_id:7:12}）✓"
 else
-  echo "   [3/4] 首页没有引用到 JS chunk ✗"; rollback
+  echo "   [3/4] 前端容器未使用新镜像（期望 ${fe_id:7:12} / 实际 ${run_id:7:12}）✗"; rollback
 fi
+# 参考信息，不参与判定
+chunk=$(curl -sk "${SBASE}/" | grep -o '/_next/static/chunks/[^"]*\.js' | head -1 || true)
+[ -n "$chunk" ] && echo "        首页 chunk：${chunk}" || echo "        （首页未列出 chunk，可能是重定向壳，不影响判定）"
 
 TOKEN="${OA_WORKSPACE_TOKEN:-$(grep -E '^WORKSPACE_TOKEN=' .env 2>/dev/null | cut -d= -f2- || true)}"
 SLUG="${OA_SLUG:-}"

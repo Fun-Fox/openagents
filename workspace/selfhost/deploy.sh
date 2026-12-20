@@ -151,15 +151,15 @@ echo "[2/7] 无 SNI 直连 HTTPS（浏览器用 IP 访问就是这种）"
 code=$(curl -sk -o /dev/null -w '%{http_code}' "$HTTPS_BASE/health" || true)
 [ "$code" = "200" ] && echo "     200 ✓" || { echo "     ${code} ✗"; rollback; }
 
-echo "[3/7] 前端构建产物（镜像 BUILD_ID: $(docker run --rm --entrypoint cat openagents-frontend:latest /app/.next/BUILD_ID 2>/dev/null | tr -d '\r\n' | head -c 32 || echo 未知)）"
-# 不写死构建号：新版 Next 的 build id 目录下未必还有 _buildManifest.js。
-# 改为「首页引用的第一个 JS chunk 能取到 200」，同样能证明新前端已生效。
-chunk=$(curl -sk "$HTTPS_BASE/" | grep -o '/_next/static/chunks/[^"]*\.js' | head -1 || true)
-if [ -n "$chunk" ]; then
-  ccode=$(curl -sk -o /dev/null -w '%{http_code}' "$HTTPS_BASE$chunk" || true)
-  [ "$ccode" = "200" ] && echo "     ${chunk} 200 ✓" || { echo "     ${chunk} ${ccode} ✗ —— 前端镜像没换成新的"; rollback; }
+echo "[3/7] 前端容器镜像（BUILD_ID: $(docker run --rm --entrypoint cat openagents-frontend:latest /app/.next/BUILD_ID 2>/dev/null | tr -d '\r\n' | head -c 32 || echo 未知)）"
+# 不写死构建号，也不依赖首页 HTML 里是否出现 JS chunk（首页可能是重定向壳），
+# 直接比对「运行中容器的镜像 ID」与「刚加载的镜像 ID」。
+want_img=$(docker inspect -f '{{.Id}}' openagents-frontend:latest 2>/dev/null || true)
+run_img=$(docker compose -f docker-compose.selfhost.yml ps -q frontend 2>/dev/null | head -1 | xargs -r docker inspect -f '{{.Image}}' 2>/dev/null || true)
+if [ -n "$want_img" ] && [ "$want_img" = "$run_img" ]; then
+  echo "     已切到新镜像 ${want_img:7:12} ✓"
 else
-  echo "     首页没有引用到 JS chunk ✗ —— 前端镜像没换成新的"; rollback
+  echo "     未使用新镜像（期望 ${want_img:7:12} / 实际 ${run_img:7:12}）✗"; rollback
 fi
 
 echo "[4/7] CORS 预检（浏览器 HTTPS 源 → 后端）"
