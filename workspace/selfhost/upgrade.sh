@@ -50,10 +50,10 @@ rollback() {
   exit 1
 }
 
-wait_http() { # url 期望码 超时秒
+wait_http() { # url 期望码 超时秒（-k：Caddy 用的是本地 CA，自签必须跳过校验）
   local url="$1" want="$2" limit="${3:-90}" i code
   for ((i = 0; i < limit; i += 2)); do
-    code=$(curl -s -o /dev/null -w '%{http_code}' "$url" 2>/dev/null || true)
+    code=$(curl -sk --max-time 5 -o /dev/null -w '%{http_code}' "$url" 2>/dev/null || true)
     [ "$code" = "$want" ] && return 0
     sleep 2
   done
@@ -117,7 +117,7 @@ sleep 3
 
 say "9. 自检"
 wait_http "${BASE}/health" 200 90 && echo "   [1/4] HTTP /health 200 ✓" || { echo "   [1/4] HTTP /health 失败 ✗"; rollback; }
-wait_http "${SBASE}/" 200 90 && echo "   [2/4] HTTPS 首页 200 ✓" || { echo "   [2/4] HTTPS 首页失败 ✗（检查 Caddyfile 的 default_sni）"; rollback; }
+wait_http "${SBASE}/" 200 90 && echo "   [2/4] HTTPS 首页 200 ✓" || { echo "   [2/4] HTTPS 首页失败 ✗（看 docker compose logs caddy，或 .env 的 HTTPS_HOST / Caddyfile 的 default_sni）"; rollback; }
 chunk=$(curl -sk "${SBASE}/" | grep -o '/_next/static/chunks/[^"]*\.js' | head -1 || true)
 if [ -n "$chunk" ]; then
   ccode=$(curl -sk -o /dev/null -w '%{http_code}' "${SBASE}${chunk}" || true)
