@@ -8,6 +8,8 @@ services:
       POSTGRES_DB: openagents_workspace
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${DB_PASSWORD}
+    # 本机桌面工具（psql / DataGrip / Navicat）直连用；不对外网暴露
+    ports: ["5432:5432"]
     volumes: ["pgdata:/var/lib/postgresql/data"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
