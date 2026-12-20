@@ -8,7 +8,7 @@ import { useT } from '@/lib/i18n';
 import { desktopHost } from '@/lib/desktop-host';
 import { type CatalogState } from '@/components/agents/agent-setup';
 import { DesktopComputerStep } from './desktop-computer-step';
-import { useLocalNodeId } from './use-local-node-id';
+import { useLocalNodeId, forgetLocalNode } from './use-local-node-id';
 import type { AgentCatalogEntry, CloudAgentProvider, WorkspaceNode, PairingCode } from '@/lib/types';
 import { NodeCard, PendingAgent } from './node-card';
 import { PairAnotherDevice } from './pair-another-device';
@@ -86,6 +86,12 @@ export function NodesTab({
   }, [pairing]);
   const [joinedNodeId, setJoinedNodeId] = useState<string | null>(null);
   const localNodeId = useLocalNodeId(workspace?.workspaceId, joinedNodeId ?? nodes.length);
+  // A remembered device that is gone (removed here or on another page) would
+  // keep claiming "this computer", so drop the memory once the list says so.
+  useEffect(() => {
+    if (!localNodeId || !loaded || loading || loadFailed || !workspace?.workspaceId) return;
+    if (!nodes.some((node) => node.nodeId === localNodeId)) forgetLocalNode(workspace.workspaceId, localNodeId);
+  }, [localNodeId, loaded, loading, loadFailed, nodes, workspace?.workspaceId]);
   const [expandedNodeId, setExpandedNodeId] = useState<string | null>(null);
   // Keep one roster visible, including after loading, removal, or returning
   // from the gallery. Prefer a device ready for its first agent.
@@ -302,6 +308,9 @@ export function NodesTab({
           onEditAgent={(agent) => setEditing({ nodeId: node.nodeId, agent })}
           onDismissPending={(name) => removePending(node.nodeId, name)}
           onRetryPending={(p) => setRetrying({ nodeId: node.nodeId, pending: p })}
+          // This browser is on that device and its connector stopped: pair the
+          // same computer again, which starts it without creating a new device.
+          onReconnect={node.nodeId === localNodeId ? () => { setShowDeviceSetup(true); onGenerate(); } : undefined}
           onChanged={onRefresh}
         />
       ))}

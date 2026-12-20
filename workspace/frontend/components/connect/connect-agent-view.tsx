@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader } from '@/components/ui/empty';
 import type { AgentCatalogEntry, CloudAgentConfig, CloudAgentProvider, WorkspaceNode, PairingCode } from '@/lib/types';
 import { NodesTab } from './nodes-tab';
+import { rememberLocalNode } from './use-local-node-id';
 import { CloudAgentsTab } from './cloud-agents-tab';
 
 // The welcome film is ~2k lines of scene choreography only first-run users
@@ -274,10 +275,13 @@ export function ConnectAgentView({
   // succeeded → dismiss the panel; the new node is already in the list.
   const [pairedNodeId, setPairedNodeId] = useState<string | null>(null);
   const finishPairing = useCallback((nodeId: string | null) => {
+    // This browser now knows which device it paired, so a later visit can mark
+    // it as this computer — the only moment the web page can learn the id.
+    if (nodeId && workspace?.workspaceId) rememberLocalNode(workspace.workspaceId, nodeId);
     setPairing(null);
     setPairedNodeId(nodeId);
     toast.success(t('connect.nodeConnectedToast'));
-  }, [t]);
+  }, [t, workspace?.workspaceId]);
   useEffect(() => {
     if (!pairing || pairingMethod === 'agent') return;
     const fresh = nodes.find((n) => !pairingBaselineRef.current.has(n.nodeId));

@@ -1,5 +1,5 @@
 'use client';
-import { ChevronRight, HardDrive, Laptop, Monitor, Server, Trash2 } from 'lucide-react';
+import { ChevronRight, HardDrive, Laptop, Monitor, RefreshCw, Server, Trash2 } from 'lucide-react';
 import { AgentIcon } from '@/components/icons/agent-icons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -44,6 +44,7 @@ export function NodeSummary({
   agentStatusLabel,
   onExpand,
   onRemove,
+  onReconnect,
 }: {
   node: WorkspaceNode;
   agents: NodeAgent[];
@@ -53,10 +54,15 @@ export function NodeSummary({
   agentStatusLabel: (status: string) => string;
   onExpand: () => void;
   onRemove: () => void;
+  /** Offered only for this computer while its connector is down. */
+  onReconnect?: () => void;
 }) {
   const t = useT();
   const { timeAgo } = useFormatters();
   const online = node.status === 'online';
+  // This browser is on this device but its connector is not checking in:
+  // neither "online" nor a plain "offline" others can act on.
+  const offlineHere = isThisComputer && !online;
   const previewAgents = agents.slice(0, PREVIEW_AGENTS);
   const extraAgents = agents.length - previewAgents.length;
   const runningCount = agents.filter((a) => a.status === 'running').length;
@@ -117,9 +123,13 @@ export function NodeSummary({
           )}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
-          <Badge variant={online ? 'success' : 'secondary'}>
+          <Badge variant={online ? 'success' : 'secondary'} data-testid={offlineHere ? 'node-this-computer-offline' : undefined}>
             <span className={cn('size-1.5 rounded-full', online ? 'animate-pulse bg-success' : 'bg-muted-foreground/60')} />
-            {online ? t('connect.nodeStatusOnline') : t('connect.nodeStatusOffline')}
+            {online
+              ? t('connect.nodeStatusOnline')
+              : offlineHere
+                ? t('connect.nodeStatusThisComputerOffline')
+                : t('connect.nodeStatusOffline')}
           </Badge>
           <span className="text-xs text-muted-foreground">
             {node.lastHeartbeatAt
@@ -128,6 +138,17 @@ export function NodeSummary({
           </span>
         </div>
       </button>
+      {/* This computer, connector down: bring it back without unpairing. */}
+      {offlineHere && onReconnect && (
+        <WithTooltip label={t('connect.nodeReconnectThisComputer')}><Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={onReconnect}
+              aria-label={t('connect.nodeReconnectThisComputer')}
+            >
+              <RefreshCw />
+            </Button></WithTooltip>
+      )}
       {/* Remove the device — always on offer, offline devices included. */}
       <WithTooltip label={t('connect.nodeRemove')}><Button
             variant="ghost"

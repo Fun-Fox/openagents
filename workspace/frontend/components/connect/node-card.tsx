@@ -46,6 +46,7 @@ export function NodeCard({
   onEditAgent,
   onDismissPending,
   onRetryPending,
+  onReconnect,
   onChanged,
 }: {
   node: WorkspaceNode;
@@ -60,6 +61,8 @@ export function NodeCard({
   onDismissPending: (name: string) => void;
   /** Reopen the add form from a failed placeholder, to fix it and try again. */
   onRetryPending: (pending: PendingAgent) => void;
+  /** Bring this same computer back online — only offered for this computer. */
+  onReconnect?: () => void;
   onChanged: () => void;
 }) {
   const t = useT();
@@ -154,6 +157,7 @@ export function NodeCard({
         agentStatusLabel={agentStatusLabel}
         onExpand={onExpand}
         onRemove={handleRemoveNode}
+        onReconnect={onReconnect}
       />
 
       {/* Expanded: the device's agents and the way to add one. */}
@@ -168,7 +172,7 @@ export function NodeCard({
             )}
           </div>
 
-          {!online && <NodeOfflineHelp />}
+          {!online && <NodeOfflineHelp onReconnect={isThisComputer ? onReconnect : undefined} />}
 
           {!hasAny ? (
             <Empty className="p-4">
