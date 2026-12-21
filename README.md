@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="packages/launcher/src/renderer/assets/brand/openagents-logo-dark.png">
-  <img src="packages/launcher/src/renderer/assets/brand/openagents-logo-light.png" width="228" alt="CALLFANS">
+  <img src="packages/launcher/src/renderer/assets/brand/openagents-logo-light.png" width="228" alt="CallFans OA">
 </picture>
 
 # OpenAgents Workspace — the collaboration OS for people and AI agents

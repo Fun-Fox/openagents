@@ -98,7 +98,7 @@ function WelcomeScrollContent({ onContinue, embedded }: {
     });
     return <div ref={scrollRef} className={`${styles.page} ${embedded ? styles.embedded : ''}`} lang={locale}>
     <header className={styles.nav}>
-      <a href="#welcome" onClick={event => { event.preventDefault(); goTo('welcome'); }} className={styles.brand} aria-label={t("backIntro")}><img src="/logo-mark.svg" width="25" height="25" alt=""/><span>CALLFANS</span></a>
+      <a href="#welcome" onClick={event => { event.preventDefault(); goTo('welcome'); }} className={styles.brand} aria-label={t("backIntro")}><img src="/logo-mark.svg" width="25" height="25" alt=""/><span>CallFans OA</span></a>
       <div className={styles.tourProgress} aria-label={t('progress', { percent: Math.round(tourProgress * 100) })}><span><b>{String(chapters.findIndex(chapter => chapter.id === active) + 1).padStart(2, '0')} / 05</b>{chapters.find(chapter => chapter.id === active)?.label}</span><i><span style={{ transform: `scaleX(${tourProgress})` }}/></i></div>
       <div className={styles.navActions}><OnboardingLanguageSwitcher onBeforeChange={rememberLanguagePosition} /><button className={styles.skipButton} onClick={onContinue}>{t("skip")}<X size={15}/></button></div>
     </header>
@@ -110,7 +110,7 @@ function WelcomeScrollContent({ onContinue, embedded }: {
         <div className={styles.hero}>
           <img className={styles.heroArt} src="/images/onboarding/water-lilies.webp" alt={t("artAlt")} fetchPriority="high"/>
           <div className={styles.heroShade}/>
-          <div className={styles.heroWordmark}><img src="/logo-mark.svg" width="80" height="80" alt=""/><span>CALLFANS</span><p>{t("heroTag")}</p></div>
+          <div className={styles.heroWordmark}><img src="/logo-mark.svg" width="80" height="80" alt=""/><span>CallFans OA</span><p>{t("heroTag")}</p></div>
           <span className={styles.heroFootnote}>{t("heroFoot")}</span>
         </div>
         <div className={styles.heroScrollCue}>
@@ -188,6 +188,6 @@ function WelcomeScrollContent({ onContinue, embedded }: {
         <button className={styles.backToTop} onClick={() => goTo('welcome')}>{t("backBeginning")}<ArrowUp size={12}/></button>
       </section>
     </main>
-    <footer className={styles.footer}><span>CALLFANS</span><a href="https://www.artic.edu/artworks/16568/water-lilies" target="_blank" rel="noreferrer">{t("artCredit")}</a></footer>
+    <footer className={styles.footer}><span>CallFans OA</span><a href="https://www.artic.edu/artworks/16568/water-lilies" target="_blank" rel="noreferrer">{t("artCredit")}</a></footer>
   </div>;
 }

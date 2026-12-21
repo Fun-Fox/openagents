@@ -424,8 +424,8 @@ function MembershipHome({
             className="flex items-center gap-2.5 rounded-md transition-transform hover:-translate-y-0.5 focus:outline-none"
             title={t('dashboard.backToHome')}
           >
-            <Image src="/logo-mark.svg" alt="CALLFANS" width={26} height={26} />
-            <span className="text-lg font-extrabold tracking-tight">CALLFANS</span>
+            <Image src="/logo-mark.svg" alt="CallFans OA" width={26} height={26} />
+            <span className="text-lg font-extrabold tracking-tight">CallFans OA</span>
           </a>
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-2">
@@ -573,7 +573,7 @@ function SignInGate({ signIn }: { signIn: () => Promise<void> }) {
       style={{ background: PAGE_BG }}
     >
       <div className="flex flex-col items-center gap-3">
-        <Image src="/logo-mark.svg" alt="CALLFANS" width={44} height={44} />
+        <Image src="/logo-mark.svg" alt="CallFans OA" width={44} height={44} />
         <h1 className="text-2xl font-black tracking-tight">{t('auth.signInTitle')}</h1>
         <p className="text-neutral-600 text-sm text-center max-w-md">
           {t('auth.signInBody')}

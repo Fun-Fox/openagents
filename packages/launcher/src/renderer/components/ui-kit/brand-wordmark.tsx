@@ -23,7 +23,7 @@ export function BrandWordmark({
       src={theme === "dark" ? logoDark : logoLight}
       width={936}
       height={235}
-      alt="CALLFANS"
+      alt="CallFans OA"
       draggable={false}
       className={cn("block w-auto shrink-0 select-none", className)}
     />

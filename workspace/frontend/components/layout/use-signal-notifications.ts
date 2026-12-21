@@ -93,7 +93,7 @@ export function useSignalNotifications() {
     for (const signal of toAlert) {
       const channel = signal.channelName;
       try {
-        const n = new Notification(signal.title || 'CALLFANS', {
+        const n = new Notification(signal.title || 'CallFans OA', {
           body: signal.message || '',
           // One live notification per conversation: a repeat replaces it.
           tag: channel || signal.id,
