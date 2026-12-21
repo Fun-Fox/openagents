@@ -92,20 +92,24 @@ export function OnboardingPairingPanel({ pairing, onDismiss, onRegenerate, regen
   const workspace = wsCtx?.workspace;
   const token = wsCtx?.token || '';
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
+  // Where devices and the CLI reach this deployment, when that is not the
+  // browser's own origin (self-hosted: plaintext for devices, HTTPS for people).
+  const deviceEndpoint = process.env.NEXT_PUBLIC_DEVICE_ENDPOINT || '';
   const workspaceKey = workspace?.slug || workspace?.workspaceId || '';
   const maskedToken = token && token.length > 16
     ? `${token.slice(0, 8)}${'•'.repeat(8)}${token.slice(-4)}`
     : (token || '');
   // One `export`/`$env:`/`set` flavour per shell — copy gives the real token, the
   // screen shows it masked so a screenshot does not leak it.
+  const envHost = deviceEndpoint || origin;
   const envLines = (secret: string) => (shell === 'unix'
-    ? [`export OA_ENDPOINT="${origin}"`, `export OA_WORKSPACE_ID="${workspaceKey}"`,
-       `export OA_WORKSPACE_TOKEN="${secret}"`, 'export OA_AGENT_NAME="my-agent"']
+    ? [`export OPENAGENTS_ENDPOINT="${envHost}"`, `export OPENAGENTS_WORKSPACE_ID="${workspaceKey}"`,
+       `export OPENAGENTS_WORKSPACE_TOKEN="${secret}"`, 'export OPENAGENTS_AGENT_NAME="my-agent"']
     : shell === 'powershell'
-      ? [`$env:OA_ENDPOINT="${origin}"`, `$env:OA_WORKSPACE_ID="${workspaceKey}"`,
-         `$env:OA_WORKSPACE_TOKEN="${secret}"`, '$env:OA_AGENT_NAME="my-agent"']
-      : [`set OA_ENDPOINT=${origin}`, `set OA_WORKSPACE_ID=${workspaceKey}`,
-         `set OA_WORKSPACE_TOKEN=${secret}`, 'set OA_AGENT_NAME=my-agent']);
+      ? [`$env:OPENAGENTS_ENDPOINT="${envHost}"`, `$env:OPENAGENTS_WORKSPACE_ID="${workspaceKey}"`,
+         `$env:OPENAGENTS_WORKSPACE_TOKEN="${secret}"`, '$env:OPENAGENTS_AGENT_NAME="my-agent"']
+      : [`set OPENAGENTS_ENDPOINT=${envHost}`, `set OPENAGENTS_WORKSPACE_ID=${workspaceKey}`,
+         `set OPENAGENTS_WORKSPACE_TOKEN=${secret}`, 'set OPENAGENTS_AGENT_NAME=my-agent']);
   const envDisplay = envLines(maskedToken || '…').join('\n');
   const envCopy = envLines(token || '<workspace-token>').join('\n');
   const connectCommand = `agn device connect ${pairing.code}`;
@@ -174,6 +178,9 @@ export function OnboardingPairingPanel({ pairing, onDismiss, onRegenerate, regen
             </ToggleGroup>
             <SetupCommandBlock display={envDisplay} copy={envCopy} />
             <p className="text-sm leading-6 text-muted-foreground">{t('onboarding.envHint')}</p>
+            {deviceEndpoint && (
+              <p className="text-sm leading-6 text-muted-foreground">{t('onboarding.deviceEndpointHint', { endpoint: deviceEndpoint })}</p>
+            )}
           </div>
         </div>
       )}

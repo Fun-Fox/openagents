@@ -39,7 +39,7 @@ export function BrandMark({
   return (
     <img
       src={src}
-      alt="OpenAgents"
+      alt="CALLFANS"
       draggable={false}
       className={cn("shrink-0 select-none object-contain", className)}
     />

@@ -54,12 +54,24 @@ function parseArgs(argv) {
 // Helpers
 // ---------------------------------------------------------------------------
 
+/**
+ * The workspace server this invocation talks to, or null for the default.
+ *
+ * The workspace's setup panel has always printed `OA_ENDPOINT` — the same `OA_`
+ * prefix as `OA_WORKSPACE_TOKEN`, which this CLI does read — so a shell set up
+ * exactly as shown used to fall through to the hosted default. A pairing code
+ * minted by a self-hosted workspace then redeems against another server and
+ * comes back "Invalid pairing code", which reads like an expired code.
+ */
+function resolveEndpoint(flags) {
+  return flags.endpoint || process.env.OPENAGENTS_ENDPOINT || process.env.OA_ENDPOINT || null;
+}
+
 function getConnector(flags) {
   const opts = {};
   if (flags.config) opts.configDir = flags.config;
-  if (flags.endpoint || process.env.OPENAGENTS_ENDPOINT) {
-    opts.workspaceEndpoint = flags.endpoint || process.env.OPENAGENTS_ENDPOINT;
-  }
+  const endpoint = resolveEndpoint(flags);
+  if (endpoint) opts.workspaceEndpoint = endpoint;
   return new AgentConnector(opts);
 }
 
@@ -711,6 +723,14 @@ async function cmdNode(connector, flags, positional) {
       print(`  ${workspaceWebUrl(res.workspaceSlug, connector.workspace.endpoint)}`);
     } catch (e) {
       print(`Error: ${e.message}`);
+      // A pairing code is only valid on the server that minted it, so name the
+      // one this request went to: a code reported "invalid" because the request
+      // hit another server otherwise looks like an expired code.
+      print(`  Requested ${connector.workspace.endpoint}`);
+      if (!resolveEndpoint(flags)) {
+        print('  Point it at the workspace server that issued the code: --endpoint <url>,');
+        print('  or set OPENAGENTS_ENDPOINT / OA_ENDPOINT.');
+      }
       process.exitCode = 1;
     }
     return;
@@ -965,7 +985,7 @@ async function cmdJam(flags, positional) {
     return;
   }
   if (action !== 'setup') { print('Usage: agn jam [setup|remove] [--endpoint <url>]'); process.exitCode = 1; return; }
-  const endpoint = flags.endpoint || process.env.OPENAGENTS_ENDPOINT || jam.DEFAULT_ENDPOINT;
+  const endpoint = resolveEndpoint(flags) || jam.DEFAULT_ENDPOINT;
   const { installed, fromServer } = await jam.setup({ endpoint });
   for (const i of installed) print(`Installed the OpenAgents Jam skill for ${i.agent}: ${i.file}`);
   if (!fromServer) print(`(Couldn't reach ${endpoint}; installed the built-in copy, which points at the same address.)`);
@@ -1455,13 +1475,13 @@ async function main() {
     update: () => cmdUpdate(connector),
     'mcp-server': () => {
       const { runMcpServer } = require('./mcp-server');
-      const workspaceId = flags['workspace-id'] || process.env.OPENAGENTS_WORKSPACE_ID;
+      const workspaceId = flags['workspace-id'] || process.env.OPENAGENTS_WORKSPACE_ID || process.env.OA_WORKSPACE_ID;
       const channelName = flags['channel-name'] || process.env.OPENAGENTS_CHANNEL_NAME || 'general';
-      const agentName = flags['agent-name'] || process.env.OPENAGENTS_AGENT_NAME || 'agent';
-      const endpoint = flags.endpoint || process.env.OPENAGENTS_ENDPOINT || 'https://workspace-endpoint.openagents.org';
-      const token = process.env.OA_WORKSPACE_TOKEN || '';
+      const agentName = flags['agent-name'] || process.env.OPENAGENTS_AGENT_NAME || process.env.OA_AGENT_NAME || 'agent';
+      const endpoint = resolveEndpoint(flags) || 'https://workspace-endpoint.openagents.org';
+      const token = process.env.OPENAGENTS_WORKSPACE_TOKEN || process.env.OA_WORKSPACE_TOKEN || '';
       if (!workspaceId || !token) {
-        print('Error: --workspace-id required and OA_WORKSPACE_TOKEN env var must be set');
+        print('Error: --workspace-id required and OPENAGENTS_WORKSPACE_TOKEN (or OA_WORKSPACE_TOKEN) env var must be set');
         process.exitCode = 1;
         return;
       }

@@ -14,7 +14,7 @@ import logoDark from "@renderer/assets/brand/openagents-logo-dark.png"
 export function BrandWordmark({
   className,
 }: {
-  /** Size it by height (`h-*`); the width follows the 936×153 artwork. */
+  /** Size it by height (`h-*`); the width follows the 936×235 artwork. */
   className?: string
 }): React.JSX.Element {
   const theme = useThemeStore((s) => s.resolved)
@@ -22,8 +22,8 @@ export function BrandWordmark({
     <img
       src={theme === "dark" ? logoDark : logoLight}
       width={936}
-      height={153}
-      alt="OpenAgents"
+      height={235}
+      alt="CALLFANS"
       draggable={false}
       className={cn("block w-auto shrink-0 select-none", className)}
     />

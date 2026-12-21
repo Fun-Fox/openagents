@@ -56,17 +56,17 @@ it('walks through CLI, environment variables and the pairing command', async () 
   // 1 install CLI · 2 env vars · 3 pairing command, all on screen without unfolding anything.
   expect(container.querySelector('code')?.textContent).toBe('npm i -g @openagents-org/agent-launcher');
   const envBlock = [...container.querySelectorAll('pre')][0]?.textContent || '';
-  expect(envBlock).toContain('export OA_ENDPOINT=');
-  expect(envBlock).toContain('export OA_WORKSPACE_TOKEN=');
+  expect(envBlock).toContain('export OPENAGENTS_ENDPOINT=');
+  expect(envBlock).toContain('export OPENAGENTS_WORKSPACE_TOKEN=');
   expect([...container.querySelectorAll('pre')][1]?.textContent).toBe('agn device connect TEST-CODE');
   await act(async () => button('TEST-CODE').click());
   expect(copy).toHaveBeenCalledWith('TEST-CODE');
   expect(container.querySelectorAll('a')).toHaveLength(0);
   // The env block follows the shell toggle.
   await act(async () => button('PowerShell').click());
-  expect([...container.querySelectorAll('pre')][0]?.textContent).toContain('$env:OA_ENDPOINT=');
+  expect([...container.querySelectorAll('pre')][0]?.textContent).toContain('$env:OPENAGENTS_ENDPOINT=');
   await act(async () => button('CMD').click());
-  expect([...container.querySelectorAll('pre')][0]?.textContent).toContain('set OA_ENDPOINT=');
+  expect([...container.querySelectorAll('pre')][0]?.textContent).toContain('set OPENAGENTS_ENDPOINT=');
   await act(async () => button('Desktop app').click());
   expect(container.querySelectorAll('a')).toHaveLength(3);
 });
@@ -102,7 +102,7 @@ it.each(['Command line', 'Desktop app'])('renews an expired code without resetti
   expect(isOn(button(method))).toBe(true);
   if (method === 'Command line') {
     expect(isOn(button('PowerShell'))).toBe(true);
-    expect(commandTexts()[0]).toContain('$env:OA_ENDPOINT=');
+    expect(commandTexts()[0]).toContain('$env:OPENAGENTS_ENDPOINT=');
   } else expect(container.querySelectorAll('a')).toHaveLength(3);
   expect(button('NEWX-CODE').disabled).toBe(false);
   await act(async () => button('NEWX-CODE').click());

@@ -25,16 +25,16 @@ function WorkspaceLoadingSplash() {
       <div className="flex flex-col items-center gap-5">
         <img
           src="/logo-mark.svg"
-          alt="CF"
+          alt="CALLFANS"
           className="size-16 animate-[pulse_2s_ease-in-out_infinite] dark:hidden"
         />
         <img
           src="/logo-mark.svg"
-          alt="CF"
+          alt="CALLFANS"
           className="size-16 animate-[pulse_2s_ease-in-out_infinite] hidden dark:block"
         />
         <div className="text-center">
-          <h1 className="text-xl font-semibold tracking-tight">CF</h1>
+          <h1 className="text-xl font-semibold tracking-tight">CALLFANS</h1>
           <p className="text-sm text-muted-foreground mt-0.5">{t('workspaceGate.workspace')}</p>
         </div>
       </div>
