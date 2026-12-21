@@ -44,6 +44,9 @@ services:
       BROWSER_PROFILE_DIR: /data/browser-profile
       # 会话级「给智能体的指令 / 完成后交给」；默认关闭，开了输入框才可编辑
       THREAD_COLLABORATION_ENABLED: "${THREAD_COLLABORATION_ENABLED:-true}"
+      # 智能体回复里任意位置的 @ 都算交接（人类消息本来就是这样）；自建默认开，
+      # 免得 @ 写成句中时被 LLM router 判成「只是提及」而丢掉
+      AGENT_MENTION_ANYWHERE: "${AGENT_MENTION_ANYWHERE:-true}"
     ports: ["127.0.0.1:18000:8000"]
     volumes: ["files:/data/files", "browserprofile:/data/browser-profile"]
     depends_on:

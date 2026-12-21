@@ -136,6 +136,11 @@ class Config:
     # Consecutive agent-to-agent chat DMs (with no person messaging either
     # agent) after which further DMs stop waking the recipient. 0 disables.
     AGENT_DM_LOOP_LIMIT: int = int(os.environ.get("AGENT_DM_LOOP_LIMIT", "20"))
+    # An agent's "@name" anywhere in its reply is a hand-off, not only at the
+    # start of the message. Off by default: a mere reference to another agent
+    # must not wake it. Self-hosted deployments that hand off mid-paragraph
+    # turn this on so the mention never depends on the LLM router's judgment.
+    AGENT_MENTION_ANYWHERE: bool = os.environ.get("AGENT_MENTION_ANYWHERE", "false").lower() in ("true", "1", "yes")
     # The dedicated model's no_match (which drops an approval safeguard) is kept only at or above
     # this probability; less confident answers become uncertain and keep the approval.
     MESSAGE_ROUTER_POLICY_MIN_NO_MATCH: float = float(os.environ.get("MESSAGE_ROUTER_POLICY_MIN_NO_MATCH", "0.99"))

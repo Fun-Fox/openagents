@@ -880,6 +880,39 @@ def _agent_aliases(known_agents: List[str], members=None) -> dict:
     return aliases
 
 
+def _norm_mention(name: str) -> str:
+    """Comparison key for a name, ignoring the separators people vary.
+
+    "MCP开发2", "MCP 开发 2", "MCP_Develop_2" and "mcp-develop-2" are the same
+    agent to a reader, so they must resolve to the same owner here. Case is
+    folded for the same reason.
+    """
+    return re.sub(r"[\s_-]+", "", name or "").casefold()
+
+
+def _mention_pattern(name: str) -> str:
+    """Regex source matching ``name`` with any (or no) separator between parts.
+
+    A run that mixes scripts ("MCP开发2") is split at the script boundary, so
+    the same agent is reached by "@MCP开发2", "@MCP 开发 2" and "@MCP_开发_2".
+    """
+    parts = []
+    for chunk in re.split(r"[\s_-]+", (name or "").strip()):
+        parts.extend(re.findall(r"[A-Za-z0-9]+|[\u4e00-\u9fff]+|.", chunk))
+    return r"[\s_-]*".join(re.escape(part) for part in parts) if parts else re.escape(name or "")
+
+
+def _canonical_mention(hit: str, table: dict) -> Optional[str]:
+    """Resolve a written mention to its agent, exact spelling first."""
+    if hit in table:
+        return table[hit]
+    wanted = _norm_mention(hit)
+    for key, canonical in table.items():
+        if _norm_mention(key) == wanted:
+            return canonical
+    return None
+
+
 def _leading_mention_match(
     content: str, known_agents: List[str], aliases: Optional[dict] = None,
 ):
@@ -891,11 +924,15 @@ def _leading_mention_match(
     if not keys:
         return None
     # Known names, longest first, so "@codex看一下" (CJK right after) still matches.
-    handles = "|".join(re.escape(name) for name in sorted(keys, key=len, reverse=True))
-    m = re.match(rf"^\s*@({handles})(?![a-zA-Z0-9_@+-]|\.[a-zA-Z0-9_])", content)
+    # Separators are optional: "@MCP Develop 2" reaches MCP_Develop_2.
+    handles = "|".join(_mention_pattern(name) for name in sorted(keys, key=len, reverse=True))
+    m = re.match(
+        rf"^\s*@({handles})(?![a-zA-Z0-9_@+-]|\.[a-zA-Z0-9_])", content, re.IGNORECASE,
+    )
     if not m:
         return None
-    return m.group(1), table[m.group(1)], m.end()
+    canonical = _canonical_mention(m.group(1), table)
+    return (m.group(1), canonical, m.end()) if canonical else None
 
 
 def _extract_leading_mention(
@@ -1132,6 +1169,8 @@ def _explicit_agent_targets(
         @mentions in its reply; an empty list means "nobody").
       • a LEADING @mention ("@bob can you verify?") — the message opens by
         addressing one agent.
+      • any @mention in the text when AGENT_MENTION_ANYWHERE is enabled — the
+        self-hosted setting for agents that write "@bob 你来接" mid-paragraph.
     Names are resolved through ``aliases`` (handles plus unique display names)
     so a renamed agent is reached by the label the sender sees. Self-targets
     and names nobody owns are dropped — the latter recorded on the event so a
@@ -1152,7 +1191,7 @@ def _explicit_agent_targets(
         for entry in declared:
             if not isinstance(entry, str):
                 continue
-            canonical = table.get(entry.strip())
+            canonical = _canonical_mention(entry.strip(), table)
             if not canonical:
                 dropped.append(entry.strip())
                 continue
@@ -1165,6 +1204,23 @@ def _explicit_agent_targets(
     lead = _extract_leading_mention(content, known_agents, table)
     if lead and lead != sender:
         return [] if lead in excluded else [lead]
+    # AGENT_MENTION_ANYWHERE: the mention is a hand-off wherever it sits, the
+    # same rule human messages already follow. Off by default so an incidental
+    # reference ("as @alice reported") keeps going to the router instead.
+    from app.config import config
+    if config.AGENT_MENTION_ANYWHERE:
+        anywhere = [
+            name for name in _explicit_human_mentions(content, known_agents, table)
+            if name != sender and name not in excluded
+        ]
+        if anywhere:
+            return anywhere
+        # Nothing resolved: record the @words that name no agent, so a hand-off
+        # that stayed in the thread can be explained instead of looking silent.
+        written = re.findall(r"@([A-Za-z0-9_\-.\u4e00-\u9fff]{2,40})", content)
+        dropped = [word for word in written if _canonical_mention(word, table) is None]
+        if dropped:
+            event.metadata["routing_dropped"] = list(dict.fromkeys(dropped))
     return None
 
 
@@ -1369,10 +1425,20 @@ def _explicit_human_mentions(content, known_agents, aliases: Optional[dict] = No
     if not keys:
         return []
     # CJK text need not put spaces around mentions. Match known handles while
-    # keeping ASCII email addresses and longer handles out of the match.
-    handles = "|".join(re.escape(name) for name in sorted(keys, key=len, reverse=True))
-    names = re.findall(rf"(?<![a-zA-Z0-9_@.+-])@({handles})(?![a-zA-Z0-9_@+-]|\.[a-zA-Z0-9_])", text)
-    return list(dict.fromkeys(table[name] for name in names))
+    # keeping ASCII email addresses and longer handles out of the match. Spaces,
+    # "_" and "-" between the parts are interchangeable, and case is folded, so
+    # "@MCP开发2" reaches the agent registered as MCP_Develop_2 or "MCP 开发 2".
+    handles = "|".join(_mention_pattern(name) for name in sorted(keys, key=len, reverse=True))
+    names = re.findall(
+        rf"(?<![a-zA-Z0-9_@.+-])@({handles})(?![a-zA-Z0-9_@+-]|\.[a-zA-Z0-9_])",
+        text, re.IGNORECASE,
+    )
+    resolved = []
+    for hit in names:
+        canonical = _canonical_mention(hit, table)
+        if canonical and canonical not in resolved:
+            resolved.append(canonical)
+    return resolved
 
 
 def _named_agent_recipient(content, members, human_names=()):
