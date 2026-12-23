@@ -17,6 +17,7 @@ import { useConnectRequests, useJoinedNotice } from './use-connect-requests';
 import { IMPORT_TOOL_LABELS, isImportableType } from '@/components/agents/import-sessions-dialog';
 import { WorkspaceAgentSetup } from './workspace-agent-setup';
 import { NodesRoster } from './nodes-roster';
+import { useCliUpdates } from './use-cli-updates';
 
 // ---------------------------------------------------------------------------
 // Add-agent gallery — pick an agent type to run on a node
@@ -73,6 +74,8 @@ export function NodesTab({
   const t = useT();
   const { workspace } = useWorkspace();
   const host = desktopHost();
+  // Agent CLIs on each device that are behind npm, shown on the device rows.
+  const cliUpdates = useCliUpdates(nodes, catalog);
   // In the desktop app the device list offers the same choice as first-run
   // onboarding — this computer first, another device second — instead of
   // going straight to a pairing code meant for a different machine.
@@ -312,6 +315,7 @@ export function NodesTab({
           // same computer again, which starts it without creating a new device.
           onReconnect={node.nodeId === localNodeId ? () => { setShowDeviceSetup(true); onGenerate(); } : undefined}
           onChanged={onRefresh}
+          cliUpdates={cliUpdates[node.nodeId]}
         />
       ))}
     </NodesRoster>

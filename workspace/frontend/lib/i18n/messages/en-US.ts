@@ -1704,6 +1704,9 @@ export const messages = {
     lastSeen: 'Last seen {time}',
     launcherOutdated: 'Update v{current} → v{latest}',
     launcherUpdateHint: 'This device runs an older connector. Run agn update on it to upgrade; the agents already added are unaffected.',
+    cliUpdateRow: '{label} {current} → {latest}',
+    cliUpdateHint: 'Run the command above on this device to upgrade (or use the launcher’s Install page). The agents already added are unaffected.',
+    copyCommand: 'Copy command',
     forgetDevice: 'Forget',
     forgetTitle: 'Forget this device?',
     forgetDescription:
@@ -2369,6 +2372,8 @@ export const messages = {
     nodeNeverSeen: 'Never connected',
     launcherUpdate: 'v{latest} available',
     launcherUpdateHint: 'This device runs an older connector. Run agn update on it to upgrade; the agents already added are unaffected.',
+    cliUpdateCount: '{count} agents can update',
+    cliUpdateHint: 'Run the matching npm i -g <package>@latest on this device, or update from the launcher’s Install page.',
     nodeRefresh: 'Refresh',
     nodePairingTitle: 'Pairing code',
     nodePairingHint: 'On the device, run this — you’ll be asked for the code above at the end of install:',

@@ -19,19 +19,28 @@ function segments(version: string): number[] | null {
 }
 
 /**
+ * True when `current` is an older release than `expected`. Unreadable inputs
+ * read as "not older": callers use this to warn, and a wrong warning about an
+ * upgrade that does not exist is worse than none.
+ */
+export function isOlderVersion(current: string | null | undefined, expected: string | null | undefined): boolean {
+  if (!current || !expected) return false;
+  const a = segments(current);
+  const b = segments(expected);
+  if (!a || !b) return false;
+  for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+    const left = a[i] ?? 0;
+    const right = b[i] ?? 0;
+    if (left !== right) return left < right;
+  }
+  return false;
+}
+
+/**
  * True when the device runs an older connector than this deployment expects.
  * A newer device (updated by hand), an unreadable version, or a deployment
  * that pinned nothing is not outdated — saying so would only mislead.
  */
 export function launcherOutdated(version: string | null | undefined, expected = expectedLauncherVersion()): boolean {
-  if (!version || !expected) return false;
-  const current = segments(version);
-  const target = segments(expected);
-  if (!current || !target) return false;
-  for (let i = 0; i < Math.max(current.length, target.length); i += 1) {
-    const a = current[i] ?? 0;
-    const b = target[i] ?? 0;
-    if (a !== b) return a < b;
-  }
-  return false;
+  return isOlderVersion(version, expected);
 }

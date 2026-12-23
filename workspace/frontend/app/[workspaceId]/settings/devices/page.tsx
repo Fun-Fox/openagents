@@ -15,10 +15,30 @@ import { ReadOnlyBanner, SectionHeader } from '@/components/settings/section-chr
 import { SettingsCard } from '@/components/settings/settings-card';
 import { ListEmpty, ListLoading, SettingsList } from '@/components/settings/settings-list';
 import { workspaceApi } from '@/lib/api';
+import type { CliUpdate } from '@/lib/agent-cli-updates';
 import { expectedLauncherVersion, launcherOutdated } from '@/lib/launcher-version';
-import type { PairingCode, WorkspaceNode } from '@/lib/types';
+import { useCliUpdates } from '@/components/connect/use-cli-updates';
+import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
+import type { AgentCatalogEntry, PairingCode, WorkspaceNode } from '@/lib/types';
 import { useT } from '@/lib/i18n';
 import { desktopHost } from '@/lib/desktop-host';
+
+/** One agent CLI behind its npm release: the versions, and the command to take it. */
+function CliUpdateRow({ update }: { update: CliUpdate }) {
+  const t = useT();
+  const { isCopied, copyToClipboard } = useCopyToClipboard();
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs">
+      <span className="text-warning">
+        {t('admin.cliUpdateRow', { label: update.label, current: update.current, latest: update.latest })}
+      </span>
+      <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">{update.command}</code>
+      <Button type="button" variant="ghost" size="sm" className="h-6 px-1.5 text-xs" onClick={() => copyToClipboard(update.command)}>
+        {isCopied ? t('admin.copied') : t('admin.copyCommand')}
+      </Button>
+    </div>
+  );
+}
 
 export default function DevicesSettingsPage() {
   const { me, workspace } = useAdminSettings();
@@ -32,6 +52,14 @@ export default function DevicesSettingsPage() {
   const [loading, setLoading] = useState(true);
   const [pairing, setPairing] = useState<PairingCode | null>(null);
   const [minting, setMinting] = useState(false);
+  // What npm says each agent CLI's current release is, joined with what each
+  // device reports it runs (see components/connect/use-cli-updates).
+  const [catalog, setCatalog] = useState<AgentCatalogEntry[]>([]);
+  const cliUpdates = useCliUpdates(nodes, catalog);
+
+  useEffect(() => {
+    workspaceApi.getAgentCatalog().then(setCatalog).catch(() => setCatalog([]));
+  }, []);
 
   const loadNodes = useCallback(async () => {
     setLoading(true);
@@ -175,6 +203,12 @@ export default function DevicesSettingsPage() {
                         t('admin.lastSeen', { time: new Date(n.lastHeartbeatAt).toLocaleString() }),
                     ].filter(Boolean).join(' · ')}
                   </ItemDescription>
+                  {cliUpdates[n.nodeId]?.length > 0 && (
+                    <div className="mt-1 flex flex-col gap-1">
+                      {cliUpdates[n.nodeId].map((update) => <CliUpdateRow key={update.type} update={update} />)}
+                      <span className="text-xs text-muted-foreground">{t('admin.cliUpdateHint')}</span>
+                    </div>
+                  )}
                 </ItemContent>
                 {editable && (
                   <ItemActions>

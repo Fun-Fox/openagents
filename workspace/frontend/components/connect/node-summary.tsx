@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { WithTooltip } from '@/components/ui/with-tooltip';
 import { useFormatters, useT } from '@/lib/i18n';
+import type { CliUpdate } from '@/lib/agent-cli-updates';
 import { expectedLauncherVersion, launcherOutdated } from '@/lib/launcher-version';
 import type { NodeAgent, WorkspaceNode } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -45,6 +46,7 @@ export function NodeSummary({
   agentStatusLabel,
   onExpand,
   onRemove,
+  cliUpdates = [],
   onReconnect,
 }: {
   node: WorkspaceNode;
@@ -55,6 +57,8 @@ export function NodeSummary({
   agentStatusLabel: (status: string) => string;
   onExpand: () => void;
   onRemove: () => void;
+  /** Agent CLIs on this device that are behind their npm release. */
+  cliUpdates?: CliUpdate[];
   /** Offered only for this computer while its connector is down. */
   onReconnect?: () => void;
 }) {
@@ -92,6 +96,20 @@ export function NodeSummary({
             {launcherOutdated(node.launcherVersion) && (
               <WithTooltip label={t('connect.launcherUpdateHint')}>
                 <Badge variant="warning">{t('connect.launcherUpdate', { latest: expectedLauncherVersion() })}</Badge>
+              </WithTooltip>
+            )}
+            {/* An agent CLI here is behind npm: the upgrade runs on the device,
+                so this only names the versions and leaves the command there. */}
+            {cliUpdates.length > 0 && (
+              <WithTooltip label={(
+                <span className="flex flex-col gap-1">
+                  {cliUpdates.map((update) => (
+                    <span key={update.type}>{update.label} {update.current} → {update.latest}</span>
+                  ))}
+                  <span className="text-muted-foreground">{t('connect.cliUpdateHint')}</span>
+                </span>
+              )}>
+                <Badge variant="warning">{t('connect.cliUpdateCount', { count: cliUpdates.length })}</Badge>
               </WithTooltip>
             )}
           </div>

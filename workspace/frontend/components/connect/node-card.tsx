@@ -12,6 +12,7 @@ import { useT } from '@/lib/i18n';
 import { useWorkspace } from '@/lib/workspace-context';
 import { nodeCommandErrorKey } from '@/lib/node-command-error';
 import type { NodeAgent, WorkspaceNode } from '@/lib/types';
+import type { CliUpdate } from '@/lib/agent-cli-updates';
 import { NodeAgentItem } from './node-agent-item';
 import { isImportableType } from '@/components/agents/import-sessions-dialog';
 import { openImportSessions } from '@/components/agents/import-sessions-host';
@@ -48,6 +49,7 @@ export function NodeCard({
   onRetryPending,
   onReconnect,
   onChanged,
+  cliUpdates,
 }: {
   node: WorkspaceNode;
   /** The computer this desktop app runs on, as registered in this workspace. */
@@ -64,6 +66,8 @@ export function NodeCard({
   /** Bring this same computer back online — only offered for this computer. */
   onReconnect?: () => void;
   onChanged: () => void;
+  /** Agent CLIs on this device that are behind their npm release. */
+  cliUpdates?: CliUpdate[];
 }) {
   const t = useT();
   const confirm = useConfirm();
@@ -158,6 +162,7 @@ export function NodeCard({
         onExpand={onExpand}
         onRemove={handleRemoveNode}
         onReconnect={onReconnect}
+        cliUpdates={cliUpdates}
       />
 
       {/* Expanded: the device's agents and the way to add one. */}
