@@ -28,7 +28,6 @@ import { useAgentAvailability } from '@/hooks/use-agent-availability';
 import { useWorkspace } from '@/lib/workspace-context';
 import { dmSessionId, myAddress } from '@/lib/dm';
 import { useT } from '@/lib/i18n';
-import { SidebarMembers } from './sidebar-members';
 import { useLayout } from './layout-context';
 
 /**
@@ -167,8 +166,6 @@ export function NavAgents({ onNavigate }: { onNavigate?: () => void }) {
           </SidebarGroupContent>
         </SidebarGroup>
       )}
-
-      <SidebarMembers showLabels onNavigate={onNavigate} />
     </>
   );
 }

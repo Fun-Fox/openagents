@@ -26,7 +26,6 @@ vi.mock('@/components/ui/tooltip', () => {
   return { Tooltip: wrap, TooltipContent: wrap, TooltipTrigger: wrap };
 });
 vi.mock('next/image', () => ({ default: () => null }));
-vi.mock('./sidebar-members', () => ({ SidebarMembers: () => null }));
 vi.mock('@/components/threads/desktop-notification-prompt', () => ({ DesktopNotificationPrompt: () => null }));
 vi.mock('./search-menu', () => ({ SearchMenu: () => null }));
 vi.mock('./user-menu', () => ({ UserMenu: () => null }));

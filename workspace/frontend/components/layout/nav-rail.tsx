@@ -33,7 +33,6 @@ useLayout,type ViewMode
 } from './layout-context';
 import { DesktopNotificationPrompt } from '@/components/threads/desktop-notification-prompt';
 import { SearchMenu } from './search-menu';
-import { SidebarMembers } from './sidebar-members';
 import { UserMenu } from './user-menu';
 import { RailEdge } from './rail-edge';
 import { RailAgents } from './rail-agents';
@@ -271,8 +270,6 @@ export function NavRail() {
         </SidebarGroup>
 
         <RailAgents showLabels={showLabels} />
-
-        <SidebarMembers showLabels={showLabels} />
       </SidebarContent>
 
       {/* Notification permission stays inside the rail, above the global tools. */}
