@@ -545,13 +545,18 @@ def _read_activity(tab_id: str) -> Optional[dict]:
 
 
 def _unique_context_name(db: Session, workspace_id: str, wanted: str) -> str:
-    """Return `wanted`, or `wanted (2)`, `wanted (3)`… — whichever is free."""
+    """Return `wanted`, or `wanted (2)`, `wanted (3)`… — whichever is free.
+
+    Every row counts, not just the active ones: `uq_browser_context_workspace_name`
+    is unique on (workspace_id, name) regardless of status, so a name held by an
+    expired context is still taken. Filtering on status here let that name be
+    picked again and the insert failed with a duplicate-key error.
+    """
     base = (wanted or "").strip()[:80] or "Tab"
     taken = set(
         db.execute(
             select(BrowserContext.name)
             .where(BrowserContext.workspace_id == workspace_id)
-            .where(BrowserContext.status == "active")
             .where(BrowserContext.name.like(f"{base}%"))
         ).scalars().all()
     )
