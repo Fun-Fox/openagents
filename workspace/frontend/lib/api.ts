@@ -92,6 +92,7 @@ import type {
   GroupMember,
   GroupPrincipalKind,
   GranteeKind,
+  MessageSearchPage,
   PrivateThreadMeta,
   ResourceGrant,
   ResourceKind,
@@ -244,6 +245,19 @@ function toRoutineItem(raw: Record<string, unknown>): RoutineItem {
     status: (raw.status || 'active') as RoutineItem['status'],
     createdBy: (raw.created_by || '') as string,
     channelName: (raw.channel_name || '') as string,
+    createdAt: (raw.created_at || null) as string | null,
+  };
+}
+
+function toShareSummary(raw: Record<string, unknown>): ShareSummary {
+  return {
+    id: raw.id as string,
+    workspaceId: (raw.workspace_id || '') as string,
+    channelName: (raw.channel_name || '') as string,
+    title: (raw.title || null) as string | null,
+    shareToken: raw.share_token as string,
+    messageCount: (raw.message_count || 0) as number,
+    status: (raw.status || 'active') as string,
     createdAt: (raw.created_at || null) as string | null,
   };
 }
@@ -916,14 +930,14 @@ class WorkspaceApi {
   }
 
   // ---------------------------------------------------------------------------
-  // Voice commands (monitor view) — optional; off unless the server has a speech server set up
+  // Dictation — optional; off unless the server has a speech server set up
   // ---------------------------------------------------------------------------
 
   async getVoiceConfig(): Promise<{ enabled: boolean }> {
     return this.request<{ enabled: boolean }>(`/v1/voice/config?network=${encodeURIComponent(this.requireWorkspace())}`);
   }
 
-  /** One spoken phrase plus what is on screen → what was heard and one action to carry out. */
+  /** One recording plus the names on screen → what was heard. Any action in the answer is ignored. */
   async voiceCommand(audio: Blob, context: VoiceScreen, signal?: AbortSignal): Promise<VoiceResult> {
     const form = new FormData();
     form.append('file', audio, 'command.wav');
@@ -2034,18 +2048,15 @@ class WorkspaceApi {
     });
   }
 
-  /** Search messages across all channels. Returns events grouped by channel. */
-  async searchMessages(query: string): Promise<{ channelName: string; snippet: string; messageId: string }[]> {
-    const result = await this.pollEvents({
-      type: 'workspace.message',
-      search: query,
-      limit: 50,
-    });
-    return result.events.map((e) => ({
-      channelName: e.target.replace(/^channel\//, ''),
-      snippet: (e.payload as Record<string, string>)?.content || '',
-      messageId: e.id,
-    }));
+  /**
+   * Thread-list message search: the newest matching message per thread,
+   * newest first. Each call searches a bounded slice of history; while
+   * `has_more`, pass `next_cursor` back to search further back.
+   */
+  async searchMessages(query: string, opts: { cursor?: string | null; signal?: AbortSignal } = {}): Promise<MessageSearchPage> {
+    const params = new URLSearchParams({ network: this.requireWorkspace(), q: query });
+    if (opts.cursor) params.set('cursor', opts.cursor);
+    return this.request<MessageSearchPage>(`/v1/events/search?${params}`, { signal: opts.signal });
   }
 
   // ---------------------------------------------------------------------------
@@ -2679,18 +2690,17 @@ class WorkspaceApi {
         created_by: createdBy || 'human:user',
       }),
     });
-    return {
-      id: raw.id as string,
-      workspaceId: (raw.workspace_id || '') as string,
-      channelName: (raw.channel_name || '') as string,
-      title: (raw.title || null) as string | null,
-      shareToken: raw.share_token as string,
-      messageCount: (raw.message_count || 0) as number,
-      status: (raw.status || 'active') as string,
-      createdAt: (raw.created_at || null) as string | null,
-    };
+    return toShareSummary(raw);
   }
 
+  /** The thread's snapshots that are still public, newest first. */
+  async listShares(channelName: string): Promise<ShareSummary[]> {
+    const params = new URLSearchParams({ network: this.workspaceId, channel: channelName });
+    const raw = await this.request<Record<string, unknown>[]>(`/v1/shares?${params}`);
+    return (raw || []).map(toShareSummary);
+  }
+
+  /** Stop sharing a snapshot: its public link stops working. */
   async deleteShare(shareId: string): Promise<void> {
     await this.request<unknown>(`/v1/shares/${shareId}?network=${this.workspaceId}`, {
       method: 'DELETE',
@@ -2978,9 +2988,10 @@ class WorkspaceApi {
   }
 
   /** Tokens agents reported for their replies, summed for the usage page. */
-  async getTokenUsage(days: UsageRange, scope?: UsageScope): Promise<UsageSummary> {
+  async getTokenUsage(days: UsageRange, scope?: UsageScope, agent?: string | null): Promise<UsageSummary> {
     const params = new URLSearchParams({ network: this.requireWorkspace(), days: String(days) });
     if (scope) params.set('scope', scope);
+    if (agent) params.set('agent', agent);
     return parseUsageSummary(await this.request<Record<string, unknown>>(`/v1/usage?${params}`));
   }
 

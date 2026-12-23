@@ -43,11 +43,7 @@ export const TABS: { id: FilterTab; labelKey: MessageKey }[] = [
 /** `manual`: the order rows were dragged into (see use-thread-order). */
 export type SortOrder = 'recent' | 'oldest' | 'title' | 'manual';
 
-export interface SearchHit {
-  channelName: string;
-  snippet: string;
-  messageId: string;
-}
+export type { MessageSearchHit as SearchHit } from '@/lib/types';
 
 export function highlightMatch(text: string, query: string): React.ReactNode {
   if (!query) return text;
