@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 /**
@@ -21,12 +21,25 @@ async function serverBuild(): Promise<string> {
   }
 }
 
+/**
+ * When this build was made: the mtime `next build` left on `.next/BUILD_ID`
+ * inside the image. Shown next to the build id, so an operator can tell which
+ * deployment is live without shelling into the host.
+ */
+async function serverBuiltAt(): Promise<string> {
+  try {
+    return (await stat(path.join(process.cwd(), '.next', 'BUILD_ID'))).mtime.toISOString();
+  } catch {
+    return '';
+  }
+}
+
 // Always ask the running server, never a response prerendered by an earlier build.
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   return Response.json(
-    { build: await serverBuild() },
+    { build: await serverBuild(), builtAt: await serverBuiltAt() },
     { headers: { 'Cache-Control': 'no-store' } },
   );
 }

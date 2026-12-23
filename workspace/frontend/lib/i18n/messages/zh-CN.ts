@@ -1401,7 +1401,6 @@ export const messages: Messages = {
     tokenMissing: '没有可用的管理令牌',
     tokenCopyFailed: '复制令牌失败',
     switchWorkspace: '切换工作区',
-    inviteMembers: '邀请成员',
     sendFeedback: '意见反馈',
     docs: '使用文档',
     tour: '功能引导',
@@ -1412,6 +1411,8 @@ export const messages: Messages = {
     signOutTitle: '确认退出登录?',
     signOutDescriptionWithEmail: '将在本设备上退出 {email}。工作区及其会话不受影响。',
     signOutDescription: '将在本设备上退出登录。',
+    version: '版本 {version}',
+    builtAt: '构建于 {time}',
   },
 
 

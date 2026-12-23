@@ -1416,7 +1416,6 @@ export const messages = {
     tokenMissing: 'No management token available',
     tokenCopyFailed: 'Failed to copy token',
     switchWorkspace: 'Switch workspace',
-    inviteMembers: 'Invite members',
     sendFeedback: 'Send feedback',
     docs: 'User guide',
     tour: 'Feature tour',
@@ -1428,6 +1427,8 @@ export const messages = {
     signOutDescriptionWithEmail:
       "You'll be signed out of {email} on this device. The workspace and its threads stay as they are.",
     signOutDescription: "You'll be signed out on this device.",
+    version: 'Version {version}',
+    builtAt: 'Built {time}',
   },
 
 

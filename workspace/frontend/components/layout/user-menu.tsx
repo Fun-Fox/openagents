@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useRouter } from 'next/navigation';
-import { EllipsisVertical, LayoutGrid, LogIn, LogOut, Monitor, Moon, Settings, Shield, Sun, User, UserPlus } from 'lucide-react';
+import { EllipsisVertical, LayoutGrid, LogIn, LogOut, Monitor, Moon, Settings, Shield, Sun, User } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import {
   DropdownMenu,
@@ -26,7 +26,7 @@ import { canAdminister } from '@/components/settings/admin-context';
 import { useWorkspace } from '@/lib/workspace-context';
 import { useOpenAgentsAuth } from '@/lib/openagents-auth-context';
 import { goToCentralLogin, goToCentralLogout } from '@/lib/auth-redirects';
-import { useT } from '@/lib/i18n';
+import { useI18n, useT } from '@/lib/i18n';
 import { currentRouteSearch } from '@/lib/route-search';
 import { LanguageMenuSub } from './language-menu';
 import { HumanAvatar } from '@/components/chat/human-avatar';
@@ -57,9 +57,24 @@ export function UserMenu({ side, align = 'end', variant = 'icon' }: UserMenuProp
   const confirm = useConfirm();
   const router = useRouter();
   const t = useT();
+  const { locale } = useI18n();
   const [mounted, setMounted] = useState(false);
+  const [version, setVersion] = useState<{ build: string; builtAt: string } | null>(null);
 
   useEffect(() => { setMounted(true); }, []);
+
+  // Which build is live and when it was made — the same answer the update toast
+  // watches, read once here so the menu can show it.
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/version', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { build?: string; builtAt?: string } | null) => {
+        if (!cancelled && data?.build) setVersion({ build: data.build, builtAt: data.builtAt || '' });
+      })
+      .catch(() => {});   // an unfamiliar deployment layout just shows nothing
+    return () => { cancelled = true; };
+  }, []);
 
   // `theme` is undefined until next-themes has read localStorage on the client,
   // so fall back to 'system' — the provider default — until then. Without the
@@ -183,20 +198,6 @@ export function UserMenu({ side, align = 'end', variant = 'icon' }: UserMenuProp
 
           <LanguageMenuSub />
 
-          {/* Straight to the Members section's invite box — the most common
-              admin action gets its own entry. */}
-          {isAdmin && (
-            <DropdownMenuItem
-              onClick={() => {
-                if (!workspace) return;
-                router.push(`/${workspace.slug}/settings/members${currentRouteSearch()}`);
-              }}
-            >
-              <UserPlus />
-              {t('userMenu.inviteMembers')}
-            </DropdownMenuItem>
-          )}
-
           {/* Full-page admin dashboard (general / members / security / devices /
               integrations / preferences). currentRouteSearch() carries an
               incoming ?token= through so token-link visitors keep access. */}
@@ -228,6 +229,21 @@ export function UserMenu({ side, align = 'end', variant = 'icon' }: UserMenuProp
                 </DropdownMenuItem>
               )}
               </DropdownMenuGroup>
+            </>
+          )}
+
+          {/* Which deployment this is: the build id the update toast watches,
+              and when that build was made. Read-only, so it sits below the
+              actions rather than looking like another one. */}
+          {version && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="flex flex-col gap-0.5 font-normal">
+                <span className="font-mono text-[11px]">{t('userMenu.version', { version: version.build })}</span>
+                {version.builtAt && (
+                  <span>{t('userMenu.builtAt', { time: new Date(version.builtAt).toLocaleString(locale) })}</span>
+                )}
+              </DropdownMenuLabel>
             </>
           )}
         </DropdownMenuContent>

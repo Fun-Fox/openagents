@@ -20,12 +20,19 @@ vi.mock('@/components/ui/dropdown-menu', () => {
 });
 vi.stubGlobal('React', React);
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+// The menu reads /api/version on mount to show which build is live.
+vi.stubGlobal('fetch', vi.fn(async () => ({
+  ok: true,
+  json: async () => ({ build: 'BUILD-1', builtAt: '2026-12-23T06:00:00.000Z' }),
+})));
 let root: Root;
 afterEach(async () => { await act(async () => root.unmount()); document.body.innerHTML = ''; state.push.mockClear(); });
 async function render(role: WorkspaceMe['role']) {
   state.me = role ? { role, effectiveRole: 'owner', authenticated: true, tokenAccess: true } as WorkspaceMe : null;
   const host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   await act(async () => root.render(React.createElement(UserMenu)));
+  // Let the version fetch settle inside act, so its state update is flushed.
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 }
 it.each(['member', 'viewer', null] as const)('hides administrative shortcuts for %s even with a saved token', async (role) => {
   await render(role);
@@ -36,11 +43,15 @@ it.each(['member', 'viewer', null] as const)('hides administrative shortcuts for
   await act(async () => personal.click());
   expect(state.push).toHaveBeenCalledWith('/demo/settings/profile');
 });
-it('retains workspace administration for an admin', async () => {
+it('retains workspace administration for an admin, without an invite shortcut', async () => {
   await render('admin');
   expect(document.body.textContent).toContain('userMenu.workspaceSettings');
-  expect(document.body.textContent).toContain('userMenu.inviteMembers');
-  expect(document.body.textContent).toContain('userMenu.copyToken');
+  expect(document.body.textContent).not.toContain('userMenu.inviteMembers');
+});
+it('shows the deployed build and when it was made', async () => {
+  await render('member');
+  expect(document.body.textContent).toContain('userMenu.version');
+  expect(document.body.textContent).toContain('userMenu.builtAt');
 });
 it('offers Sign out on the web, and not inside the mobile app, where the account is the app\'s', async () => {
   await render('member');
