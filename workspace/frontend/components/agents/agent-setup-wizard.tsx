@@ -9,7 +9,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { Field, FieldError, FieldLabel } from '@/components/ui/field';
+import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { AgentIcon } from '@/components/icons/agent-icons';
 import type { AgentCatalogEntry } from '@/lib/types';
 import { modelProblem, type AgentSetupProps } from './agent-setup-types';
@@ -235,6 +235,17 @@ export function AgentSetupWizard({ form, props, entry, onSubmit }: {
                       </Field>
                     )}
                     {customEndpoint && <Field><FieldLabel htmlFor="setup-endpoint">{t('agentSetup.endpoint')}</FieldLabel><Input id="setup-endpoint" type="url" value={form.baseUrl} onChange={(event) => form.setBaseUrl(event.target.value)} placeholder="https://api.example.com/v1" /></Field>}
+                    {/* A custom endpoint stays on the device; saving it here is
+                        how another agent in the workspace can reuse it. */}
+                    {customEndpoint && props.api.createModelAccess && (
+                      <Field orientation="horizontal">
+                        <Checkbox id="setup-save-model-access" checked={form.saveModelAccess} onCheckedChange={(checked) => form.setSaveModelAccess(checked === true)} />
+                        <div className="flex flex-col gap-1">
+                          <FieldLabel htmlFor="setup-save-model-access" className="font-normal">{t('agentSetup.saveModelAccess')}</FieldLabel>
+                          <FieldDescription>{t('agentSetup.saveModelAccessHint', { device })}</FieldDescription>
+                        </div>
+                      </Field>
+                    )}
                     {/* Every key gets a quick test that also lists its models to pick from:
                         on the custom endpoint when one is set, else the agent's default provider. */}
                     <EndpointModelPicker api={props.api} nodeId={props.node.nodeId} type={entry.name} requireBaseUrl={customEndpoint}

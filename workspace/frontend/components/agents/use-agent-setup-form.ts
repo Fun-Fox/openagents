@@ -39,6 +39,10 @@ export function useAgentSetupForm({ node, catalog, api, extensions, editAgent, i
   // create/configure commands have always accepted baseUrl; the form just
   // never sent it.
   const [baseUrl, setBaseUrl] = useState(draft?.baseUrl ?? '');
+  // Custom endpoints live on the device only, so nothing else in the workspace
+  // could reuse one. Ticking this saves the same key + URL as a workspace-level
+  // Model access entry (explicit consent: that copy is readable server-side).
+  const [saveModelAccess, setSaveModelAccess] = useState(false);
   const [model, setModel] = useState(editAgent?.model ?? draft?.model ?? '');
   const [customModel, setCustomModel] = useState(false);
   const [codexWireApi, setCodexWireApi] = useState<'responses' | 'chat'>(editAgent ? (editAgent.codexWireApi || 'chat') : (draft?.codexWireApi ?? 'responses'));
@@ -174,6 +178,7 @@ export function useAgentSetupForm({ node, catalog, api, extensions, editAgent, i
     setWorkingDir('');
     setApiKey('');
     setBaseUrl('');
+    setSaveModelAccess(false);
     setModel('');
     setCustomModel(false);
     setShowCreds(runtimeStatus(runtimeByType[typeName]) === 'needs_login');
@@ -194,7 +199,7 @@ export function useAgentSetupForm({ node, catalog, api, extensions, editAgent, i
     name, setName, nameTouchedFor, nameError, setNameError, nameClash,
     displayName, setDisplayName, canRename,
     workingDir, setWorkingDir, showPicker, setShowPicker, showAllSameType, setShowAllSameType,
-    apiKey, setApiKey, baseUrl, setBaseUrl, model, setModel, customModel, setCustomModel,
+    apiKey, setApiKey, baseUrl, setBaseUrl, saveModelAccess, setSaveModelAccess, model, setModel, customModel, setCustomModel,
     codexWireApi, setCodexWireApi, showCreds, setShowCreds,
     busy, setBusy, error, setError, marketQuery, setMarketQuery, marketCat, setMarketCat,
     ...detection, detail, detailState, retryDetail: () => setDetailRetry((v) => v + 1), setupAuth, setSetupAuth, modelOptions, byok, nativeCreds, nativeValues, setNativeValues, byokProtocol,

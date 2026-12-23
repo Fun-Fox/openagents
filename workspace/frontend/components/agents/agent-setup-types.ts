@@ -12,6 +12,9 @@ export interface AgentSetupApi {
   listNodeCommands(nodeId: string): Promise<NodeCommand[]>;
   listModelAccess(): Promise<ModelAccessEntry[]>;
   probeModelAccess(id: string, model?: string, protocol?: 'openai' | 'anthropic'): Promise<ModelProbeResult>;
+  /** Optional: hosts that can save a workspace-level credential offer the
+   *  "also save to Model access" option on a custom endpoint. */
+  createModelAccess?(params: { provider: string; apiKey: string; label?: string; baseUrl?: string; createdBy?: string }): Promise<ModelAccessEntry>;
 }
 
 export interface AgentSetupExtensions {

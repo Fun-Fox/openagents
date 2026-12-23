@@ -7,11 +7,38 @@ import { nodeCommandErrorKey } from '@/lib/node-command-error';
 import type { AgentSetupProps } from './agent-setup-types';
 import type { AgentSetupForm } from './use-agent-setup-form';
 
+/** Saves a typed custom endpoint as a workspace-level Model access entry, so
+ *  other agents can pick it. Only when the person ticked the option, and never
+ *  twice for the same URL. */
+function useSaveModelAccess(api: AgentSetupProps['api'], protocol: string) {
+  const t = useT();
+  return async (name: string, endpoint: string, key: string) => {
+    const create = api.createModelAccess;
+    if (!create) return;
+    const strip = (url: string) => url.trim().replace(/\/+$/, '');
+    try {
+      const existing = await api.listModelAccess().catch(() => []);
+      if (existing.some((e) => strip(e.baseUrl || '') === strip(endpoint))) return;
+      const entry = await create({
+        provider: protocol === 'anthropic' ? 'custom-anthropic' : 'custom',
+        apiKey: key,
+        baseUrl: endpoint.trim(),
+        label: name,
+      });
+      toast.success(t('agentSetup.saveModelAccessSaved', { label: entry.label }));
+    } catch {
+      // The agent itself was created: a failed extra copy is a warning, not a failure.
+      toast.error(t('agentSetup.saveModelAccessFailed'));
+    }
+  };
+}
+
 /** Adds the agent, or saves the one being edited, once the form allows it. */
 export function useAgentSubmit({ node, api, extensions, editAgent, onBack, onChanged, onQueued }: AgentSetupProps, form: AgentSetupForm) {
   const t = useT();
   const submitting = useRef(false);
   const { isEdit, selected, takenNames, byok, byokState, creds, detail } = form;
+  const saveEndpoint = useSaveModelAccess(api, form.byokProtocol);
 
   return async () => {
     const n = form.name.trim();
@@ -127,6 +154,8 @@ export function useAgentSubmit({ node, api, extensions, editAgent, onBack, onCha
           toast.success(extensions?.local ? t('connect.agentAdded') : t('connect.nodeCommandQueued', { node: node.name }));
         }
       }
+      // After the agent's own confirmation, so the toasts read in order.
+      if (!isEdit && form.saveModelAccess && baseUrl && apiKey) await saveEndpoint(n, baseUrl, apiKey);
       if (isEdit) toast.success(extensions?.local ? t('connect.agentSaved') : t('connect.nodeCommandQueued', { node: node.name }));
       if (extensions?.local) onChanged();
       else setTimeout(onChanged, 3000);
