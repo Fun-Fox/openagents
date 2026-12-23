@@ -44,8 +44,10 @@ export function ThreadProjectLayoutToggle({ grouped, onChange }: { grouped: bool
   </ToggleGroup>;
 }
 
-export function ThreadProjectGroup({ project, count, unread, collapsed, onToggle, onDrop, onRename, onRemove, onReorder, onMoveUp, onMoveDown, children }: {
+export function ThreadProjectGroup({ project, count, unread, collapsed, dropId, onToggle, onDrop, onRename, onRemove, onReorder, onMoveUp, onMoveDown, children }: {
   project: ThreadProject; count: number; unread: number; collapsed: boolean;
+  /** Marks the group as a pointer-drag target for the conversation rows. */
+  dropId?: string;
   onToggle: () => void; onDrop: (thread: string) => void;
   onRename?: () => void; onRemove?: () => void;
   onReorder?: (id: string, placement: 'before' | 'after') => void;
@@ -60,7 +62,7 @@ export function ThreadProjectGroup({ project, count, unread, collapsed, onToggle
     window.addEventListener('dragend', clear);
     return () => window.removeEventListener('dragend', clear);
   }, []);
-  return <section className={cn('relative mb-2 rounded-xl pb-1', over && 'bg-primary/5 ring-1 ring-primary/30 ring-inset', placement && 'before:pointer-events-none before:absolute before:inset-x-1 before:z-10 before:h-0.5 before:rounded-full before:bg-primary', placement === 'before' ? 'before:top-0' : placement === 'after' ? 'before:bottom-0' : '')}
+  return <section data-project-drop={dropId} className={cn('relative mb-2 rounded-xl pb-1', over && 'bg-primary/5 ring-1 ring-primary/30 ring-inset', placement && 'before:pointer-events-none before:absolute before:inset-x-1 before:z-10 before:h-0.5 before:rounded-full before:bg-primary', placement === 'before' ? 'before:top-0' : placement === 'after' ? 'before:bottom-0' : '')}
     onDragOver={event => {
       if (event.dataTransfer.types.includes(PROJECT_DRAG_TYPE) && onReorder) {
         event.preventDefault(); event.dataTransfer.dropEffect = 'move';

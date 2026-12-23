@@ -3,8 +3,11 @@
 import { toast } from 'sonner';
 import { useState, useMemo } from 'react';
 import { Plus } from 'lucide-react';
-import { mergeConversationRows, rowsInProject, type ConversationRow } from '@/lib/conversation-list';
+import { applyManualOrder, mergeConversationRows, rowsInProject, type ConversationRow } from '@/lib/conversation-list';
+import { cn } from '@/lib/utils';
 import { useThreadListSessions } from './use-thread-list-sessions';
+import { useThreadDrag } from './use-thread-drag';
+import { useThreadOrder } from './use-thread-order';
 import { agentLabel } from '@/lib/helpers';
 import { useWorkspace } from '@/lib/workspace-context';
 import { useLayout } from '@/components/layout/layout-context';
@@ -25,7 +28,7 @@ import { buildThreadPreview } from './thread-preview';
 import { ThreadRow } from './thread-row';
 import { ThreadRowMenu } from './thread-row-menu';
 import { useThreadProjectActions } from './use-thread-project-actions';
-import { MoveToProjectMenu, ProjectPersonalHint, startThreadDrag, ThreadProjectBar, ThreadProjectGroup, ThreadProjectLayoutToggle } from './thread-projects';
+import { MoveToProjectMenu, ProjectPersonalHint, ThreadProjectBar, ThreadProjectGroup, ThreadProjectLayoutToggle } from './thread-projects';
 import { useThreadSearch, useThreadShortcuts } from './use-thread-list-input';
 import { TABS, dmDedupKey, dmDisplayTitle, dmRowId, highlightMatch, type FilterTab, type SortOrder } from './thread-list-utils';
 import { threadPrivacyApplies } from '@/components/chat/thread-privacy-control';
@@ -101,9 +104,16 @@ export function ThreadList() {
   const matchingDMs = isSearching ? visibleDMs.filter(c =>
     `${dmTitle(c)} ${c.agents.join(' ')} ${c.lastMessage.content}`.toLowerCase().includes(searchQuery.toLowerCase()) ||
     hitsByChannel.has(dmRowId(c.agents))) : filter === 'dms' ? visibleDMs : visibleDMs.filter(dmInProject);
-  const allRows = mergeConversationRows(visibleSessions, matchingDMs, sortOrder, dmTitle);
-  const sortedDMRows = mergeConversationRows([], matchingDMs, sortOrder, dmTitle);
-  const starredRows = mergeConversationRows(visibleSessions, matchingDMs.filter(dm => dm.starred), sortOrder, dmTitle);
+  // A hand-arranged list keeps recency as its base order: what the person
+  // dragged takes over, rows that arrive later still land by activity.
+  const baseOrder = sortOrder === 'manual' ? 'recent' : sortOrder;
+  const allRows = mergeConversationRows(visibleSessions, matchingDMs, baseOrder, dmTitle);
+  const sortedDMRows = mergeConversationRows([], matchingDMs, baseOrder, dmTitle);
+  const starredRows = mergeConversationRows(visibleSessions, matchingDMs.filter(dm => dm.starred), baseOrder, dmTitle);
+
+  // Manual ordering: per project group, applied where the rows are drawn.
+  const { order: threadOrder, move: moveThread } = useThreadOrder();
+  const arrange = (rows: ConversationRow[]) => sortOrder === 'manual' ? applyManualOrder(rows, threadOrder, row => projectOf(row.id)) : rows;
   const shortcutIds = isSearching || grouped ? [] : filter === 'all' ? allRows.map(r => r.id)
     : filter === 'dms' ? sortedDMRows.map(r => r.id) : filter === 'starred' ? starredRows.map(r => r.id) : visibleSessions.map(s => s.sessionId);
 
@@ -131,6 +141,28 @@ export function ThreadList() {
 
   useThreadShortcuts({ shortcutIds, currentSessionId, isMobile, setCurrentSessionId, openMobileDetail });
 
+  // Long-press (touch) or a plain drag (mouse) reorders rows inside their own
+  // group; dropped on another group, the row moves to that project instead.
+  const drag = useThreadDrag(({ id, overId, overProject }) => {
+    const scope = projectOf(id);
+    if (grouped && overProject && overProject !== scope) {
+      projectModel.move(id, overProject === 'unorganized' ? null : overProject);
+      return;
+    }
+    if (!overId || overId === id || projectOf(overId) !== scope) return;
+    const visible = allRows.filter(row => projectOf(row.id) === scope).map(row => row.id);
+    moveThread(scope, id, overId, visible);
+    // Dragging is a manual arrangement: the list has to follow it, not recency.
+    if (sortOrder !== 'manual') setSortOrder('manual');
+  });
+  const dragRowClass = (id: string) => cn(
+    'relative',
+    drag.lifted === id && 'cursor-grabbing opacity-50 select-none',
+    // A line above the row the pointer is over: where the row will land.
+    !!drag.lifted && drag.overId === id && drag.lifted !== id &&
+      'before:pointer-events-none before:absolute before:inset-x-1 before:-top-px before:z-10 before:h-0.5 before:rounded-full before:bg-primary',
+  );
+
   const previewContext = { isSearching, searchQuery, hitsByChannel, lastMessageBySession, agents, humanNames, t };
 
   const renderSessionRows = (rows: WorkspaceSession[], muted = false, offset = 0) =>
@@ -139,7 +171,13 @@ export function ThreadList() {
       const activityMs = session.lastEventAt;
       return (
         // Hovering a thread reads its roster, so the header opens complete.
-        <div key={session.sessionId} draggable onDragStart={event => startThreadDrag(event, session.sessionId)} onPointerEnter={() => { if (threadPrivacyApplies(session.sessionId)) prefetchChannelParticipants(session.sessionId); }}>
+        <div
+          key={session.sessionId}
+          data-thread-row={session.sessionId}
+          onPointerDown={event => drag.start(event, session.sessionId)}
+          className={dragRowClass(session.sessionId)}
+          onPointerEnter={() => { if (threadPrivacyApplies(session.sessionId)) prefetchChannelParticipants(session.sessionId); }}
+        >
         <ThreadRow
           session={session}
           agents={agents}
@@ -157,7 +195,7 @@ export function ThreadList() {
           shortcutKey={!isSearching && !grouped && !muted && idx + offset < 9 ? idx + offset + 1 : null}
           title={isSearching ? highlightMatch(session.title || t('threads.untitled'), searchQuery) : (session.title || t('threads.untitled'))}
           muted={muted}
-          onSelect={() => selectSession(session.sessionId)}
+          onSelect={() => { if (drag.swallowClick()) return; selectSession(session.sessionId); }}
           actions={<ThreadRowMenu session={session} projectActions={<MoveToProjectMenu model={projectModel} threadId={session.sessionId} onCreate={() => void createProject(session.sessionId)} />} />}
         />
         </div>
@@ -190,13 +228,18 @@ export function ThreadList() {
 
   const renderDMRows = (rows: DMConversation[], offset = 0) =>
     rows.map((convo, idx) => (
-      <div key={dmRowId(convo.agents)} draggable onDragStart={event => startThreadDrag(event, dmRowId(convo.agents))}>
+      <div
+        key={dmRowId(convo.agents)}
+        data-thread-row={dmRowId(convo.agents)}
+        onPointerDown={event => drag.start(event, dmRowId(convo.agents))}
+        className={dragRowClass(dmRowId(convo.agents))}
+      >
       <DmRow
         convo={convo}
         shortcutKey={!isSearching && !grouped && idx + offset < 9 ? idx + offset + 1 : null}
         onlinePeople={onlinePeople}
         pendingDm={pendingDm}
-        onSelect={selectSession}
+        onSelect={id => { if (drag.swallowClick()) return; selectSession(id); }}
         onPreference={(id, update) => void changeDMPreference(id, update)}
         projectActions={<MoveToProjectMenu model={projectModel} threadId={dmRowId(convo.agents)} onCreate={() => void createProject(dmRowId(convo.agents))} />}
       />
@@ -204,15 +247,16 @@ export function ThreadList() {
     ));
 
   const renderConversations = (rows: ConversationRow[], muted = false) => {
-    if (!grouped) return rows.map((row, index) => row.kind === 'thread' ? renderSessionRows([row.thread], muted, index) : renderDMRows([row.dm], index));
+    const arranged = arrange(rows);
+    if (!grouped) return arranged.map((row, index) => row.kind === 'thread' ? renderSessionRows([row.thread], muted, index) : renderDMRows([row.dm], index));
     const groups = [...projectModel.projects, { id: 'unorganized', name: t('threadProjects.unorganized'), color: 4 }].filter(p => projectModel.selected === 'all' || p.id === projectModel.selected);
     return <>
       {groups.map(project => {
         // Direct messages sit beside the threads of their group, in the same order.
-        const members = rowsInProject(rows, projectModel.assignments, project.id);
+        const members = rowsInProject(arranged, projectModel.assignments, project.id);
         if (project.id === 'unorganized' && !members.length && projectModel.selected !== 'unorganized') return null;
         const projectIndex = projectModel.projects.findIndex(p => p.id === project.id);
-        return <ThreadProjectGroup onReorder={projectIndex < 0 ? undefined : (id, placement) => projectModel.reorder(id, project.id, placement)} onMoveUp={projectIndex > 0 ? () => projectModel.moveOrder(project.id, -1) : undefined} onMoveDown={projectIndex >= 0 && projectIndex < projectModel.projects.length - 1 ? () => projectModel.moveOrder(project.id, 1) : undefined} key={project.id} project={project} count={members.length} unread={members.filter(row => (row.kind === 'thread' ? unreadSessionIds : unreadDmSessionIds).has(row.id)).length} collapsed={projectModel.collapsed.includes(project.id)} onToggle={() => projectModel.toggle(project.id)} onDrop={id => { if (sortedSessions.some(s => s.sessionId === id) || visibleDMs.some(c => dmRowId(c.agents) === id)) projectModel.move(id, project.id === 'unorganized' ? null : project.id); }} onRename={project.id === 'unorganized' ? undefined : () => void renameProject(project)} onRemove={() => void removeProject(project)}>{members.map(row => row.kind === 'thread' ? renderSessionRows([row.thread], muted) : renderDMRows([row.dm]))}</ThreadProjectGroup>;
+        return <ThreadProjectGroup onReorder={projectIndex < 0 ? undefined : (id, placement) => projectModel.reorder(id, project.id, placement)} onMoveUp={projectIndex > 0 ? () => projectModel.moveOrder(project.id, -1) : undefined} onMoveDown={projectIndex >= 0 && projectIndex < projectModel.projects.length - 1 ? () => projectModel.moveOrder(project.id, 1) : undefined} key={project.id} dropId={project.id} project={project} count={members.length} unread={members.filter(row => (row.kind === 'thread' ? unreadSessionIds : unreadDmSessionIds).has(row.id)).length} collapsed={projectModel.collapsed.includes(project.id)} onToggle={() => projectModel.toggle(project.id)} onDrop={id => { if (sortedSessions.some(s => s.sessionId === id) || visibleDMs.some(c => dmRowId(c.agents) === id)) projectModel.move(id, project.id === 'unorganized' ? null : project.id); }} onRename={project.id === 'unorganized' ? undefined : () => void renameProject(project)} onRemove={() => void removeProject(project)}>{members.map(row => row.kind === 'thread' ? renderSessionRows([row.thread], muted) : renderDMRows([row.dm]))}</ThreadProjectGroup>;
       })}
     </>;
   };
@@ -261,7 +305,7 @@ export function ThreadList() {
               ) : tab.id === 'dms' ? (
                 <>
                   {!isSearching && <NewDmMenu agents={agents} people={me === LEGACY_HUMAN ? [] : dmPeople} onStart={startDM} />}
-                  {sortedDMRows.length === 0 ? emptyState('dms') : sortedDMRows.map((row, idx) => row.kind === 'dm' ? renderDMRows([row.dm], idx) : null)}
+                  {sortedDMRows.length === 0 ? emptyState('dms') : arrange(sortedDMRows).map((row, idx) => row.kind === 'dm' ? renderDMRows([row.dm], idx) : null)}
                 </>
               ) : tab.id === 'starred' ? (
                 starredRows.length === 0 ? emptyState('starred') : renderConversations(starredRows)
@@ -273,12 +317,12 @@ export function ThreadList() {
                       {t('threads.newChannel')}
                     </Button>
                   </div>
-                  {renderConversations(mergeConversationRows(visibleSessions, [], sortOrder, dmTitle))}
+                  {renderConversations(mergeConversationRows(visibleSessions, [], baseOrder, dmTitle))}
                 </>
               ) : visibleSessions.length === 0 ? (
                 emptyState(tab.id)
               ) : (
-                renderConversations(mergeConversationRows(visibleSessions, [], sortOrder, dmTitle), (tab.id === 'archived' || tab.id === 'hidden') && !isSearching)
+                renderConversations(mergeConversationRows(visibleSessions, [], baseOrder, dmTitle), (tab.id === 'archived' || tab.id === 'hidden') && !isSearching)
               )}
             </ScrollArea>
           </div>

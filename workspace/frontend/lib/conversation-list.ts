@@ -61,6 +61,25 @@ export function rowsInProject(rows: ConversationRow[], assignments: Record<strin
   return rows.filter(row => (assignments[row.id] || 'unorganized') === projectId);
 }
 
+/** The order a person arranged by hand, applied inside each group. Pins still
+ *  come first, and rows of different groups keep the order they arrived in
+ *  (recency), so a flat list stays readable while groups are hand-sorted. */
+export function applyManualOrder(
+  rows: ConversationRow[], order: Record<string, string[]>, scopeOf: (row: ConversationRow) => string,
+): ConversationRow[] {
+  const rank = new Map<string, number>();
+  for (const [scope, ids] of Object.entries(order)) ids.forEach((id, index) => rank.set(`${scope}\u0000${id}`, index));
+  const pinned = (row: ConversationRow) => row.kind === 'thread' ? !!row.thread.pinned : !!row.dm.pinned;
+  return [...rows].sort((a, b) => {
+    if (pinned(a) !== pinned(b)) return pinned(a) ? -1 : 1;
+    const aScope = scopeOf(a);
+    if (aScope !== scopeOf(b)) return 0;
+    const aRank = rank.get(`${aScope}\u0000${a.id}`) ?? Number.MAX_SAFE_INTEGER;
+    const bRank = rank.get(`${aScope}\u0000${b.id}`) ?? Number.MAX_SAFE_INTEGER;
+    return aRank - bRank;
+  });
+}
+
 /** Channels are a label on active threads, not a separate conversation type. */
 export function channelSessions(sessions: WorkspaceSession[]) {
   return sessions.filter((s) => !isIssueWorkSession(s) && !isRoutineSession(s) && s.isChannel && s.status === 'active' && !s.sessionId.startsWith('dm:'));

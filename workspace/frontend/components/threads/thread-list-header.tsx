@@ -53,6 +53,7 @@ export function ThreadListHeader({ onNewThread, onMonitor, onRefresh, onSort, so
               <DropdownMenuRadioItem value="recent">{t('threads.sortRecent')}</DropdownMenuRadioItem>
               <DropdownMenuRadioItem value="oldest">{t('threads.sortOldest')}</DropdownMenuRadioItem>
               <DropdownMenuRadioItem value="title">{t('threads.sortTitle')}</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="manual">{t('threads.sortManual')}</DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup><DropdownMenuItem onSelect={onRefresh}><RefreshCw />{t('threads.refresh')}</DropdownMenuItem></DropdownMenuGroup>

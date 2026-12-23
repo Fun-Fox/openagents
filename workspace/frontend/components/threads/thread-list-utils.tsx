@@ -40,7 +40,8 @@ export const TABS: { id: FilterTab; labelKey: MessageKey }[] = [
   { id: 'hidden', labelKey: 'threads.tabHidden' },
 ];
 
-export type SortOrder = 'recent' | 'oldest' | 'title';
+/** `manual`: the order rows were dragged into (see use-thread-order). */
+export type SortOrder = 'recent' | 'oldest' | 'title' | 'manual';
 
 export interface SearchHit {
   channelName: string;
