@@ -8,13 +8,11 @@ import { useAdminSettings, canAdminister } from '@/components/settings/admin-con
 import { ReadOnlyBanner, SectionHeader } from '@/components/settings/section-chrome';
 import { AgentRoster } from '@/components/settings/agent-roster'; // v1.1 M1
 import { GroupsPanel } from '@/components/settings/groups-panel'; // v1.1 permission model
-import { InviteCard } from '@/components/settings/members/invite-card';
 import { MemberRow } from '@/components/settings/members/member-row';
-import { PendingInvites } from '@/components/settings/members/pending-invites';
 import { SettingsCard } from '@/components/settings/settings-card';
 import { ListEmpty, ListLoading, SettingsList } from '@/components/settings/settings-list';
 import { workspaceApi } from '@/lib/api';
-import type { TeamInvite, TeamMember, WorkspaceRole } from '@/lib/types';
+import type { TeamMember, WorkspaceRole } from '@/lib/types';
 import { useT } from '@/lib/i18n';
 
 export default function MembersSettingsPage() {
@@ -24,27 +22,19 @@ export default function MembersSettingsPage() {
   const editable = canAdminister(me);
 
   const [members, setMembers] = useState<TeamMember[]>([]);
-  const [invites, setInvites] = useState<TeamInvite[]>([]);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      // Invites are admin-only; a plain member still sees the member list.
-      const [team, invs] = await Promise.all([
-        workspaceApi.getTeam().catch(() => [] as TeamMember[]),
-        workspaceApi.listInvites().catch(() => [] as TeamInvite[]),
-      ]);
+      const team = await workspaceApi.getTeam().catch(() => [] as TeamMember[]);
       setMembers(team);
-      setInvites(invs);
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => { load(); }, [load]);
-
-  const pendingInvites = invites.filter((i) => i.status === 'pending');
 
   const changeRole = async (email: string, role: WorkspaceRole) => {
     try {
@@ -86,10 +76,6 @@ export default function MembersSettingsPage() {
           <TabsTrigger value="groups">{t('groups.tabGroups')}</TabsTrigger>
         </TabsList>
         <TabsContent value="people" className="flex w-full min-w-0 flex-col gap-6">
-          {editable && <InviteCard onInvited={load} />}
-
-          {editable && pendingInvites.length > 0 && <PendingInvites invites={pendingInvites} onChanged={load} />}
-
           {/* v1.1 M1: unified roster — people first, agents below */}
           <SettingsCard title={t('collab.peopleSection')}>
             {loading ? (
