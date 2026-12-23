@@ -1702,6 +1702,8 @@ export const messages = {
     noDevices: 'No devices connected yet.',
     agentsOnNode: '{count} agents',
     lastSeen: 'Last seen {time}',
+    launcherOutdated: 'Update v{current} → v{latest}',
+    launcherUpdateHint: 'This device runs an older connector. Run agn update on it to upgrade; the agents already added are unaffected.',
     forgetDevice: 'Forget',
     forgetTitle: 'Forget this device?',
     forgetDescription:
@@ -2365,6 +2367,8 @@ export const messages = {
     nodeReconnectThisComputer: 'Reconnect this computer',
     nodeLastSeen: 'Last seen {time}',
     nodeNeverSeen: 'Never connected',
+    launcherUpdate: 'v{latest} available',
+    launcherUpdateHint: 'This device runs an older connector. Run agn update on it to upgrade; the agents already added are unaffected.',
     nodeRefresh: 'Refresh',
     nodePairingTitle: 'Pairing code',
     nodePairingHint: 'On the device, run this — you’ll be asked for the code above at the end of install:',

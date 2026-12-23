@@ -10,10 +10,12 @@ import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/dialogs-provider';
 import { useAdminSettings, canAdminister } from '@/components/settings/admin-context';
 import { IconAction } from '@/components/settings/icon-action';
+import { WithTooltip } from '@/components/ui/with-tooltip';
 import { ReadOnlyBanner, SectionHeader } from '@/components/settings/section-chrome';
 import { SettingsCard } from '@/components/settings/settings-card';
 import { ListEmpty, ListLoading, SettingsList } from '@/components/settings/settings-list';
 import { workspaceApi } from '@/lib/api';
+import { expectedLauncherVersion, launcherOutdated } from '@/lib/launcher-version';
 import type { PairingCode, WorkspaceNode } from '@/lib/types';
 import { useT } from '@/lib/i18n';
 import { desktopHost } from '@/lib/desktop-host';
@@ -151,11 +153,20 @@ export default function DevicesSettingsPage() {
                   <Laptop className="size-5 text-muted-foreground" />
                 </ItemMedia>
                 <ItemContent className="min-w-0">
-                  <ItemTitle>
+                  <ItemTitle className="line-clamp-none flex-wrap gap-x-2 gap-y-1">
                     <span className="truncate">{n.name || n.hostname || n.nodeId}</span>
                     <Badge variant={n.status === 'online' ? 'success' : 'secondary'}>
                       {n.status === 'online' ? t('agents.online') : t('agents.offline')}
                     </Badge>
+                    {/* The device's connector is older than this deployment's:
+                        upgrading it is a command on that machine, not a click here. */}
+                    {launcherOutdated(n.launcherVersion) && (
+                      <WithTooltip label={t('admin.launcherUpdateHint')}>
+                        <Badge variant="warning">
+                          {t('admin.launcherOutdated', { current: n.launcherVersion ?? '', latest: expectedLauncherVersion() })}
+                        </Badge>
+                      </WithTooltip>
+                    )}
                   </ItemTitle>
                   <ItemDescription className="line-clamp-1 text-xs">
                     {[n.os, n.launcherVersion && `v${n.launcherVersion}`,

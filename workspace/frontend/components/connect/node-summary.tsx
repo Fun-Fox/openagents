@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { WithTooltip } from '@/components/ui/with-tooltip';
 import { useFormatters, useT } from '@/lib/i18n';
+import { expectedLauncherVersion, launcherOutdated } from '@/lib/launcher-version';
 import type { NodeAgent, WorkspaceNode } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { destructiveIconClass } from '@/lib/destructive-icon';
@@ -85,6 +86,13 @@ export function NodeSummary({
             <Badge variant="secondary">{deviceLabel(t, node.deviceType)}</Badge>
             {isThisComputer && (
               <Badge variant="outline" data-testid="node-this-computer">{t('nav.thisComputer')}</Badge>
+            )}
+            {/* The connector on this device is older than the workspace's own:
+                upgrading it is a command on the device, so this only says so. */}
+            {launcherOutdated(node.launcherVersion) && (
+              <WithTooltip label={t('connect.launcherUpdateHint')}>
+                <Badge variant="warning">{t('connect.launcherUpdate', { latest: expectedLauncherVersion() })}</Badge>
+              </WithTooltip>
             )}
           </div>
           <div className="text-xs text-muted-foreground">{t('connect.nodePrivateConnection')}</div>
