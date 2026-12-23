@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { Spinner } from '@/components/ui/spinner';
 import { workspaceApi } from '@/lib/api';
 import { useT } from '@/lib/i18n';
@@ -38,27 +38,51 @@ function ScreenshotSurface({ tab, src, controlling, keyboardRef, sendInput }: {
   // screenshot is actually shown in so the tab reflows to it. Cloud tabs never
   // reach here: their live view is an iframe that fills the panel already.
   const surfaceRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLImageElement>(null);
   const sentViewport = useRef('');
+  const lastSendAt = useRef(0);
+  const target = useCallback(() => {
+    const area = surfaceRef.current?.parentElement;
+    if (!area) return null;
+    const width = Math.min(2400, Math.round(area.clientWidth - 32));
+    const height = Math.min(1600, Math.round(area.clientHeight - 32));
+    return width >= 320 && height >= 240 ? { width, height } : null;
+  }, []);
+  const sendViewport = useCallback((force = false) => {
+    const size = target();
+    if (!size) return;
+    const key = `${size.width}x${size.height}`;
+    if (!force && key === sentViewport.current) return;
+    if (force && Date.now() - lastSendAt.current < 1500) return;
+    sentViewport.current = key;
+    lastSendAt.current = Date.now();
+    void workspaceApi.setBrowserViewport(tab.id, size.width, size.height)
+      .catch((error) => {
+        // Leave sentViewport set: the frame handler below retries once the
+        // page shows a size that still disagrees with the panel.
+        console.warn('[viewport] resize request failed', size, error);
+      });
+  }, [tab.id, target]);
   useEffect(() => {
     const area = surfaceRef.current?.parentElement;
     if (!area) return;
     let timer = 0;
-    const send = () => {
-      const width = Math.min(2400, Math.round(area.clientWidth - 32));
-      const height = Math.min(1600, Math.round(area.clientHeight - 32));
-      if (width < 320 || height < 240) return;
-      const key = `${width}x${height}`;
-      if (key === sentViewport.current) return;
-      sentViewport.current = key;
-      void workspaceApi.setBrowserViewport(tab.id, width, height)
-        .catch(() => { sentViewport.current = ''; });
-    };
-    const schedule = () => { window.clearTimeout(timer); timer = window.setTimeout(send, 300); };
-    const observer = new ResizeObserver(schedule);
-    observer.observe(area);
+    const schedule = () => { window.clearTimeout(timer); timer = window.setTimeout(() => sendViewport(), 300); };
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
+    observer?.observe(area);
     schedule();
-    return () => { window.clearTimeout(timer); observer.disconnect(); };
-  }, [tab.id]);
+    return () => { window.clearTimeout(timer); observer?.disconnect(); };
+  }, [sendViewport]);
+  // A frame proves what the page really renders at: if that disagrees with the
+  // panel (a request landed while the tab was busy, or the layout moved before
+  // the observer fired), ask again. The 1.5 s guard in sendViewport keeps a
+  // stubborn failure from becoming a request loop.
+  const alignFrame = () => {
+    const size = target();
+    const frame = frameRef.current;
+    if (!size || !frame?.naturalWidth) return;
+    if (Math.abs(frame.naturalWidth - size.width) > 16) sendViewport(true);
+  };
   return (
     <div ref={surfaceRef} className="flex w-full justify-center overflow-auto p-4">
       <textarea ref={keyboardRef} className="sr-only" tabIndex={controlling ? 0 : -1} disabled={!controlling}
@@ -95,8 +119,10 @@ function ScreenshotSurface({ tab, src, controlling, keyboardRef, sendInput }: {
       />
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
+        ref={frameRef}
         src={src}
         alt={t('browser.screenshotOf', { url: tab.url })}
+        onLoad={alignFrame}
         className={cn('max-w-full rounded-lg border border-border shadow-sm outline-none focus:ring-2 focus:ring-primary', controlling && 'cursor-pointer')}
         draggable={false}
         tabIndex={-1}
