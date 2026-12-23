@@ -3,11 +3,19 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ files: [] as { id: string; filename: string; contentType: string }[], refresh: vi.fn() }));
-vi.mock('@/lib/workspace-context', () => ({ useWorkspace: () => ({ files: mocks.files, refreshFiles: mocks.refresh }) }));
+const mocks = vi.hoisted(() => ({
+  files: [] as { id: string; filename: string; contentType: string; canManage?: boolean }[],
+  refresh: vi.fn(),
+  remove: vi.fn(),
+  confirm: vi.fn(),
+  close: vi.fn(),
+}));
+vi.mock('@/lib/workspace-context', () => ({ useWorkspace: () => ({ files: mocks.files, refreshFiles: mocks.refresh, deleteFile: mocks.remove }) }));
+vi.mock('@/components/layout/layout-context', () => ({ useLayout: () => ({ setSelectedArtifact: mocks.close }) }));
+vi.mock('@/components/ui/dialogs-provider', () => ({ useConfirm: () => mocks.confirm }));
 vi.mock('@/lib/api', () => ({ workspaceApi: { downloadFile: vi.fn() } }));
 vi.mock('@/lib/i18n', () => ({ useT: () => (key: string) => key }));
-vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 import { ArtifactFileActions } from './artifact-file-actions';
 
 let host: HTMLDivElement, root: Root;
@@ -54,4 +62,28 @@ it('has no copy-link action of its own; the Share menu copies workspace links', 
   expect(host.querySelectorAll('button')).toHaveLength(1);
   await act(async () => root.render(React.createElement(ArtifactFileActions, { artifact: { kind: 'knowledge', id: 'doc' } })));
   expect(host.querySelector('button')).toBeNull();
+});
+
+it('deletes a file the viewer manages, to the trash, behind a confirmation', async () => {
+  mocks.files = [{ id: 'report', filename: 'reports/q3.pdf', contentType: 'application/pdf', canManage: true }];
+  mocks.confirm.mockResolvedValue(true);
+  mocks.remove.mockResolvedValue(undefined);
+  await render();
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="common.delete"]')!.click());
+  expect(mocks.confirm).toHaveBeenCalled();
+  expect(mocks.remove).toHaveBeenCalledWith('report');
+  // The panel goes back to its browse list; the file it showed is gone.
+  expect(mocks.close).toHaveBeenCalledWith(null);
+});
+
+it('leaves the file alone when the confirmation is declined, and offers no delete to a viewer who cannot manage it', async () => {
+  mocks.files = [{ id: 'report', filename: 'reports/q3.pdf', contentType: 'application/pdf', canManage: true }];
+  mocks.confirm.mockResolvedValue(false);
+  await render();
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="common.delete"]')!.click());
+  expect(mocks.remove).not.toHaveBeenCalled();
+
+  mocks.files = [{ id: 'report', filename: 'reports/q3.pdf', contentType: 'application/pdf', canManage: false }];
+  await render();
+  expect(host.querySelector('[aria-label="common.delete"]')).toBeNull();
 });

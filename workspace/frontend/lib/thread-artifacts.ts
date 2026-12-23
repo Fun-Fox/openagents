@@ -2,12 +2,25 @@ import { WEB_PROJECT_TYPE } from './web-projects';
 import { LIVE_PREVIEW_TYPE } from './live-previews';
 import { shareOrigin } from './share-origin';
 import { browserFabricLiveUrl } from './thread-browser';
-import type { BrowserTab, WorkspaceFile } from './types';
+import type { BrowserTab, WorkspaceFile, WorkspaceMessage } from './types';
 export type ArtifactReference = { kind: 'file' | 'knowledge' | 'browser'; id: string };
 export type ThreadArtifactSetting = { artifact: ArtifactReference | null; unavailable: boolean; can_pin: boolean };
 export const sameArtifact = (a: ArtifactReference | null, b: ArtifactReference | null) => !!a && !!b && a.kind === b.kind && a.id === b.id;
 export const ARTIFACT_OPEN_EVENT = 'workspace:open-artifact';
 export const ARTIFACT_PIN_EVENT = 'workspace:artifact-pin-changed';
+/** A file that just went to the trash, so the threads already on screen can
+ *  drop its attachment cards. The same attachments are removed from the
+ *  stored message payloads server-side, so a reload agrees. */
+export const ARTIFACT_DELETED_EVENT = 'workspace:artifact-deleted';
+/** Drop the attachment cards of deleted files from messages already loaded. */
+export function withoutFileAttachments(messages: WorkspaceMessage[], fileIds: ReadonlySet<string>): WorkspaceMessage[] {
+  if (fileIds.size === 0) return messages;
+  return messages.map((message) => {
+    const attachments = (message.metadata?.attachments as { fileId?: string; file_id?: string }[] | undefined) || [];
+    const kept = attachments.filter((item) => !fileIds.has(item?.fileId || item?.file_id || ''));
+    return kept.length === attachments.length ? message : { ...message, metadata: { ...message.metadata, attachments: kept } };
+  });
+}
 export function openArtifactPreview(artifact: ArtifactReference) {
   window.dispatchEvent(new CustomEvent(ARTIFACT_OPEN_EVENT, { detail: artifact }));
 }

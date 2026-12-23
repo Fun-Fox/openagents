@@ -30,14 +30,14 @@ import httpx
 from fastapi import APIRouter, Depends, File, Form, Header, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel
-from sqlalchemy import case, func, select
+from sqlalchemy import case, cast, func, or_, select, Text
 from sqlalchemy.orm import Session
 
 from app.config import config
 from app.database import get_db
 from app.file_types import FILTER_GROUPS, KIND_GROUPS, kind_for
 from app.net_security import OUTBOUND_USER_AGENT, UnsafeURLError, safe_fetch
-from app.models import FileRecord, Workspace
+from app.models import EventRecord, FileRecord, Workspace
 from app.response import ResponseCode, json_response, success_response
 from app.routers.network import (
     _emit_event,
@@ -1110,6 +1110,37 @@ def _trash_entries(records: list[FileRecord]) -> list[dict]:
     return entries
 
 
+def _drop_file_attachments(db: Session, workspace_id: str, file_ids: list[str]) -> None:
+    """Remove the attachment cards of trashed files from the messages that show them.
+
+    An attachment is a snapshot inside the message payload, with no reference to
+    the file row, so deleting a file left every thread with a card that opened
+    nothing. Dropping it here is what makes the deletion hold for anyone who
+    reloads the thread, not just for the client that clicked delete.
+    """
+    ids = {str(file_id) for file_id in file_ids if file_id}
+    if not ids:
+        return
+    payload_text = cast(EventRecord.payload, Text)
+    rows = db.execute(
+        select(EventRecord)
+        .where(EventRecord.network_id == str(workspace_id))
+        .where(EventRecord.type == "workspace.message.posted")
+        .where(or_(*[payload_text.like(f"%{file_id}%") for file_id in ids]))
+    ).scalars().all()
+    for row in rows:
+        payload = row.payload or {}
+        attachments = payload.get("attachments")
+        if not isinstance(attachments, list):
+            continue
+        kept = [
+            item for item in attachments
+            if isinstance(item, dict) and str(item.get("file_id") or item.get("fileId") or "") not in ids
+        ]
+        if len(kept) != len(attachments):
+            row.payload = {**payload, "attachments": kept}
+
+
 @router.post("/files/trash")
 async def move_to_trash(
     request: TrashRequest,
@@ -1141,6 +1172,7 @@ async def move_to_trash(
     entries: list[dict] = []
     not_found: list[str] = []
     pending_events: list[Event] = []
+    trashed_ids: list[str] = []
 
     def _trash(records: list[FileRecord], path: str, kind: str) -> None:
         trash_id = str(uuid.uuid4())
@@ -1149,6 +1181,7 @@ async def move_to_trash(
             record.deleted_at = now
             record.trash_id = trash_id
             record.trash_path = path
+        trashed_ids.extend(r.id for r in records)
         revoke_file_links(db, [r.id for r in records])
         counted = [r for r in records if _basename(r.filename) != KEEP_FILE]
         entries.append({
@@ -1195,6 +1228,7 @@ async def move_to_trash(
             payload={"path": folder, "count": len(records)},
         ))
 
+    _drop_file_attachments(db, str(workspace.id), trashed_ids)
     db.commit()
 
     for event in pending_events:

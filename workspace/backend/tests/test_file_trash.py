@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from app.models import FileRecord
+from app.models import EventRecord, FileRecord
 from app.storage import get_file_store
 
 BASE_TIME = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -132,6 +132,46 @@ class TestMoveToTrash:
         assert entry["path"] == "top.txt"
         assert entry["file_count"] == 1
         assert "top.txt" not in _browse_names(client, populated)
+
+    def test_trashing_a_file_drops_its_message_attachments(self, client, db, populated):
+        """An attachment is a snapshot in the message payload, not a reference:
+        deleting the file has to take the card with it, or the thread keeps one
+        that opens nothing."""
+        file_id = _file_id(db, populated, "top.txt")
+        db.add(EventRecord(
+            id="evt-attached", network_id=populated["id"], type="workspace.message.posted",
+            source="human:user", target="channel/general",
+            timestamp=int(BASE_TIME.timestamp() * 1000),
+            payload={"content": "see attached", "attachments": [
+                {"fileId": file_id, "filename": "top.txt", "contentType": "text/plain"},
+                {"fileId": "another-file", "filename": "other.txt", "contentType": "text/plain"},
+            ]},
+        ))
+        db.commit()
+
+        _trash(client, populated, file_ids=[file_id])
+
+        db.expire_all()
+        attachments = db.get(EventRecord, "evt-attached").payload["attachments"]
+        assert [a["fileId"] for a in attachments] == ["another-file"]
+
+    def test_trashing_a_folder_drops_the_attachments_inside_it(self, client, db, populated):
+        csv_id = _file_id(db, populated, "docs/deep/data.csv")
+        db.add(EventRecord(
+            id="evt-folder-attached", network_id=populated["id"], type="workspace.message.posted",
+            source="openagents:agent-alpha", target="channel/general",
+            timestamp=int(BASE_TIME.timestamp() * 1000),
+            payload={"content": "data", "attachments": [
+                {"file_id": csv_id, "filename": "docs/deep/data.csv", "content_type": "text/csv"},
+            ]},
+        ))
+        db.commit()
+
+        _trash(client, populated, paths=["docs"])
+
+        db.expire_all()
+        assert db.get(EventRecord, "evt-folder-attached").payload["attachments"] == []
+
 
     def test_trashes_a_folder_as_one_entry(self, client, populated):
         data = _trash(client, populated, paths=["docs"])["data"]

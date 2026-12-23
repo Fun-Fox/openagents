@@ -12,8 +12,9 @@ import { Button } from '@/components/ui/button';
 import { Marker, MarkerContent } from '@/components/ui/marker';
 import { Spinner } from '@/components/ui/spinner';
 import { ArrowDown } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, useEffect } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { ARTIFACT_DELETED_EVENT, withoutFileAttachments } from '@/lib/thread-artifacts';
 import type { WorkspaceMessage, WorkspaceAgent } from '@/lib/types';
 import { isControlMessage } from '@/lib/control-messages';
 import { useT } from '@/lib/i18n';
@@ -54,7 +55,21 @@ function ChatMessagesContent({ messages, agents, agentDisplayFallback, className
 
   // Separate loading indicators (optimistic) from real messages
   const [locallyRecalled, setLocallyRecalled] = useState<Set<string>>(new Set());
-  const visibleMessages = useMemo(() => applyMessageRecalls(messages, locallyRecalled), [messages, locallyRecalled]);
+  // Files deleted from the artifact panel: their cards leave the thread at
+  // once, rather than waiting for a reload to drop them from the payloads.
+  const [deletedFiles, setDeletedFiles] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    const onDeleted = (event: Event) => {
+      const fileId = (event as CustomEvent<{ fileId?: string }>).detail?.fileId;
+      if (fileId) setDeletedFiles(previous => (previous.has(fileId) ? previous : new Set([...previous, fileId])));
+    };
+    window.addEventListener(ARTIFACT_DELETED_EVENT, onDeleted);
+    return () => window.removeEventListener(ARTIFACT_DELETED_EVENT, onDeleted);
+  }, []);
+  const visibleMessages = useMemo(
+    () => withoutFileAttachments(applyMessageRecalls(messages, locallyRecalled), deletedFiles),
+    [messages, locallyRecalled, deletedFiles],
+  );
   const recall = async (message: WorkspaceMessage) => {
     await workspaceApi.recallMessage(message.messageId);
     setLocallyRecalled(previous => new Set([...previous, message.messageId]));

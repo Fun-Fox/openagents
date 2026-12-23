@@ -2,22 +2,28 @@
 /**
  * Header actions for the artifact opened in the thread's side panel — the
  * download the full file page offers, so a file an agent produced can leave
- * the conversation without a detour to Files. Links, for members or anyone,
- * are the panel's Share button (artifact-share-button.tsx).
+ * the conversation without a detour to Files, and deleting it (to the trash,
+ * where it can be restored) without that detour either. Links, for members or
+ * anyone, are the panel's Share button (artifact-share-button.tsx).
  */
 import { useEffect, useState } from 'react';
-import { Download } from 'lucide-react';
+import { Download, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { workspaceApi } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { useWorkspace } from '@/lib/workspace-context';
+import { useLayout } from '@/components/layout/layout-context';
 import type { ArtifactReference } from '@/lib/thread-artifacts';
 import { WithTooltip } from '@/components/ui/with-tooltip';
+import { useArtifactDelete } from './use-artifact-delete';
 
 export function ArtifactFileActions({ artifact }: { artifact: ArtifactReference }) {
   const t = useT();
   const { files, refreshFiles } = useWorkspace();
+  const { setSelectedArtifact } = useLayout();
+  // The panel goes back to its browse list: the file it showed is gone.
+  const { remove, deletingId } = useArtifactDelete(() => setSelectedArtifact(null));
   const file = artifact.kind === 'file' ? files.find(f => f.id === artifact.id) : undefined;
   // A file an agent just made is opened from its message before the
   // background poll (every 30 s) lists it; ask for the list now instead, so
@@ -38,6 +44,9 @@ export function ArtifactFileActions({ artifact }: { artifact: ArtifactReference 
     void workspaceApi.downloadFile(artifact.id, file?.filename).catch(error => toast.error(error instanceof Error ? error.message : t('files.loadFailed')));
   };
   // Download needs only the id, so it shows from the first frame while the
-  // list loads.
-  return <WithTooltip label={t('common.download')}><Button variant="ghost" size="icon-sm" aria-label={t('common.download')} onClick={download}><Download className="size-4" /></Button></WithTooltip>;
+  // list loads. Deleting needs the record — and the right to manage it.
+  return <>
+    <WithTooltip label={t('common.download')}><Button variant="ghost" size="icon-sm" aria-label={t('common.download')} onClick={download}><Download className="size-4" /></Button></WithTooltip>
+    {file?.canManage && <WithTooltip label={t('common.delete')}><Button variant="ghost" size="icon-sm" className="text-destructive" aria-label={t('common.delete')} disabled={deletingId === file.id} onClick={() => void remove(file)}><Trash2 className="size-4" /></Button></WithTooltip>}
+  </>;
 }

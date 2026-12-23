@@ -2,21 +2,22 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ routine: vi.fn(), instruct: vi.fn().mockResolvedValue({}), profile: vi.fn(), canEdit: { value: true }, workspace: {
+const mocks = vi.hoisted(() => ({ routine: vi.fn(), instruct: vi.fn().mockResolvedValue({}), profile: vi.fn(), canEdit: { value: true }, remove: vi.fn(), confirm: vi.fn(), workspace: {
   routines: [] as import('@/lib/types').RoutineItem[], currentSessionId: 'one', sessions: [{ sessionId: 'one', participants: ['scout'] }],
   agents: [{ agentName: 'scout', description: 'Research and verify sources', status: 'online' }, { agentName: 'other', description: 'Elsewhere' }],
-  files: [{ id: 'image', filename: 'people/me/photo.png', contentType: 'image/png', size: 30, channelName: 'one' }, { id: 'hidden', filename: 'private.pdf', channelName: 'two' }],
+  files: [{ id: 'image', filename: 'people/me/photo.png', contentType: 'image/png', size: 30, channelName: 'one', canManage: true }, { id: 'hidden', filename: 'private.pdf', channelName: 'two' }],
   browserTabs: [{ id: 'live', title: 'XE', url: 'https://www.xe.com', status: 'active', artifactChannels: ['one'], activity: null }],
 } }));
 vi.mock('@/lib/api', () => ({ workspaceApi: { saveThreadCollaboration: mocks.instruct } }));
 vi.mock('./agent-message-access', () => ({ AgentOwnershipBadge: () => null, AgentSharingAction: () => null, useThreadCollaboration: () => ({ roles: {}, supported: true, canEdit: () => mocks.canEdit.value }) }));
-vi.mock('@/lib/workspace-context', () => ({ useWorkspace: () => mocks.workspace }));
+vi.mock('@/lib/workspace-context', () => ({ useWorkspace: () => ({ ...mocks.workspace, deleteFile: mocks.remove }) }));
 vi.mock('@/components/layout/layout-context', () => ({ useLayout: () => ({ selectedArtifact: null, setSelectedAgentName: mocks.profile, setSelectedRoutineId: mocks.routine }) }));
+vi.mock('@/components/ui/dialogs-provider', () => ({ useConfirm: () => mocks.confirm }));
 vi.mock('@/lib/i18n', () => ({ useT: () => (key: string, params?: any) => params?.agent ? `${key} ${params.agent}` : key }));
 vi.mock('@/components/routines/use-routine-format', () => ({ useRoutineFormat: () => ({ formatSchedule: () => 'Every hour' }) }));
 vi.mock('@/components/agents/agent-avatar', () => ({ AgentAvatar: () => null }));
 vi.mock('@/components/artifacts/browser-thumbnail', () => ({ BrowserThumbnail: ({ tabId, pageUrl, enabled }: any) => React.createElement('span', { 'data-browser-thumbnail': tabId, 'data-url': pageUrl, 'data-enabled': enabled }) }));
-vi.mock('@/components/files/file-utils', () => ({ FileTile: ({ file }: any) => React.createElement('img', { alt: file.filename }) }));
+vi.mock('@/components/files/file-utils', () => ({ FileTile: ({ file }: any) => React.createElement('img', { alt: file.filename }), basename: (path: string) => path.split('/').at(-1) }));
 import { ThreadResources } from './thread-resources';
 let root: Root, host: HTMLDivElement;
 beforeEach(async () => {
@@ -80,6 +81,14 @@ it('switches to artifact cards and opens the correct browser', async () => {
     await act(async () => Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(el => el.textContent?.includes('XE'))!.click());
     expect(opened.mock.calls[0][0].detail).toEqual({ kind: 'browser', id: 'live' });
   } finally { window.removeEventListener('workspace:open-artifact', opened); }
+});
+it('deletes an artifact from the shelf, to the trash, behind a confirmation', async () => {
+  const artifacts = Array.from(host.querySelectorAll<HTMLButtonElement>('[role=tab]')).find(el => el.textContent?.includes('artifactPanel.title'))!;
+  await act(async () => artifacts.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })));
+  mocks.confirm.mockResolvedValue(true);
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="files.deleteItem"]')!.click());
+  expect(mocks.confirm).toHaveBeenCalled();
+  expect(mocks.remove).toHaveBeenCalledWith('image');
 });
 it('can collapse the shelf without losing the tab controls', async () => {
   await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="threadResources.collapse"]')!.click());

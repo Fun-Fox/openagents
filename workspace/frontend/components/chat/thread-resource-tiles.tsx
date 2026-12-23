@@ -1,10 +1,12 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { ArrowUpRight, CalendarClock, ChevronRight, Globe } from 'lucide-react';
+import { ArrowUpRight, CalendarClock, ChevronRight, Globe, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Item, ItemContent, ItemHeader, ItemTitle } from '@/components/ui/item';
+import { Button } from '@/components/ui/button';
 import { BrowserThumbnail } from '@/components/artifacts/browser-thumbnail';
+import { useArtifactDelete } from '@/components/artifacts/use-artifact-delete';
 import { FileTile } from '@/components/files/file-utils';
 import { tabHasFreshAgentActivity } from '@/components/browser/agent-activity';
 import { useT } from '@/lib/i18n';
@@ -13,16 +15,20 @@ import { projectDisplayName } from '@/lib/web-projects';
 import type { BrowserTab, WorkspaceFile } from '@/lib/types';
 import { WithTooltip } from '@/components/ui/with-tooltip';
 
-/** One artifact tile in the thread shelf: a preview on top, its name below. */
-export function ResourceTile({ label, hint = label, pressed, onOpen, preview }: {
+/** One artifact tile in the thread shelf: a preview on top, its name below.
+ *  `action` sits over the preview — the card is a button itself, so anything
+ *  clickable has to be its sibling, not its child. */
+export function ResourceTile({ label, hint = label, pressed, onOpen, preview, action }: {
   label: string;
   hint?: string;
   pressed?: boolean;
   onOpen: () => void;
   preview: ReactNode;
+  action?: ReactNode;
 }) {
   return (
-    <li className="w-40 shrink-0 snap-start">
+    <li className="group relative w-40 shrink-0 snap-start">
+      {action}
       <WithTooltip label={hint}>
         <Item asChild variant="outline" size="xs" className="h-full gap-1.5 bg-background p-1.5 text-left hover:bg-muted/50 aria-pressed:bg-muted">
           <button type="button" onClick={onOpen} aria-pressed={pressed}>
@@ -63,12 +69,29 @@ export function LinkedBrowserResourceTile({ url }: { url: string }) {
   );
 }
 
+/** Tile actions show on hover, on focus, and always where there is no hover
+ *  (touch). Same reveal the Files grid uses. */
+const TILE_DELETE = 'absolute right-1.5 top-1.5 z-10 bg-background/80 text-muted-foreground opacity-0 pointer-coarse:opacity-100 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 hover:text-destructive';
+
 export function FileResourceTile({ file, pressed }: { file: WorkspaceFile; pressed: boolean }) {
+  const t = useT();
+  const { remove, deletingId } = useArtifactDelete();
   const label = projectDisplayName(file.filename.split('/').at(-1) || file.filename, file.contentType);
   return (
     <ResourceTile label={label} pressed={pressed} onOpen={() => openArtifactPreview({ kind: 'file', id: file.id })} preview={
       <FileTile file={file} className="h-16 w-full rounded-md shadow-none" />
-    } />
+    } action={file.canManage && (
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        aria-label={t('files.deleteItem', { name: label })}
+        disabled={deletingId === file.id}
+        onClick={(event) => { event.stopPropagation(); void remove(file); }}
+        className={cn(TILE_DELETE)}
+      >
+        <Trash2 />
+      </Button>
+    )} />
   );
 }
 
