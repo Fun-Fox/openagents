@@ -355,8 +355,8 @@ export const messages: Messages = {
   /** Offered when the web app's deployment changed under an open tab. */
   deploymentUpdate: {
     ready: '工作区已更新',
-    waitingForDraft: '你正在编辑的内容发送或清空后，页面会自动刷新。',
-    refresh: '刷新',
+    hint: '新版本已部署完成，刷新页面即可使用最新版本。页面里还没发送的内容请先发送或另存。',
+    refresh: '立即刷新',
     later: '稍后',
   },
 

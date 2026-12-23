@@ -2,13 +2,11 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
-import { draftStore } from '@/components/chat/chat-message-cache';
 import { DeploymentUpdate } from './deployment-update';
 
-const state = vi.hoisted(() => ({ toast: vi.fn(), reload: vi.fn() }));
-vi.mock('sonner', () => ({ toast: state.toast }));
-vi.mock('@/lib/i18n', () => ({ useT: () => (key: string) => key }));
+const state = vi.hoisted(() => ({ reload: vi.fn() }));
 vi.mock('@/lib/page-reload', () => ({ reloadPage: state.reload }));
+vi.mock('@/lib/i18n', () => ({ useT: () => (key: string) => key }));
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
 
@@ -17,9 +15,7 @@ let builds: string[];
 
 afterEach(async () => {
   if (root) await act(async () => root.unmount());
-  for (const key of Object.keys(draftStore)) delete draftStore[key];
   document.body.innerHTML = '';
-  state.toast.mockClear();
   state.reload.mockClear();
 });
 
@@ -45,40 +41,32 @@ async function checkAgain() {
   });
 }
 
-it('reloads by itself as soon as a different build is live', async () => {
-  await mount('build-a', 'build-b');
-  expect(state.reload).not.toHaveBeenCalled();
+function button(label: string): HTMLButtonElement {
+  return [...document.querySelectorAll('button')].find((node) => node.textContent === label) as HTMLButtonElement;
+}
+
+it('says nothing while the tab is already on the live build', async () => {
+  await mount('build-a');
   await checkAgain();
-  expect(state.reload).toHaveBeenCalledTimes(1);
-  expect(state.toast).not.toHaveBeenCalled();
+  expect(document.body.textContent).not.toContain('deploymentUpdate.ready');
+  expect(state.reload).not.toHaveBeenCalled();
 });
 
-it('waits, and says why, while an unsent chat draft would be lost', async () => {
-  draftStore['thread-1'] = 'half-written message';
+it('pops up a dialog when a new deployment is live, and refreshes when confirmed', async () => {
   await mount('build-a', 'build-b');
+  expect(document.body.textContent).not.toContain('deploymentUpdate.ready');
   await checkAgain();
+  expect(document.body.textContent).toContain('deploymentUpdate.ready');
   expect(state.reload).not.toHaveBeenCalled();
-  expect(state.toast).toHaveBeenCalledTimes(1);
-});
-
-it('reloads once that draft is cleared', async () => {
-  draftStore['thread-1'] = 'half-written message';
-  await mount('build-a', 'build-b');
-  await checkAgain();
-  delete draftStore['thread-1'];
-  await checkAgain();
+  await act(async () => button('deploymentUpdate.refresh').click());
   expect(state.reload).toHaveBeenCalledTimes(1);
 });
 
-it('waits while a form in an open dialog is half filled in', async () => {
-  const dialog = document.createElement('div');
-  dialog.setAttribute('role', 'dialog');
-  const title = document.createElement('input');
-  title.value = '新建议题标题';
-  dialog.append(title);
-  document.body.append(dialog);
+it('stays quiet for that build after the person picks "later"', async () => {
   await mount('build-a', 'build-b');
   await checkAgain();
+  await act(async () => button('deploymentUpdate.later').click());
   expect(state.reload).not.toHaveBeenCalled();
-  expect(state.toast).toHaveBeenCalledTimes(1);
+  await checkAgain();
+  expect(document.body.textContent).not.toContain('deploymentUpdate.ready');
 });

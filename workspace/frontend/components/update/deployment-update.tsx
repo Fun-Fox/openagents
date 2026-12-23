@@ -1,55 +1,40 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
-import { toast } from 'sonner';
+import { useEffect, useRef, useState } from 'react';
 
-import { draftStore } from '@/components/chat/chat-message-cache';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { useT } from '@/lib/i18n';
 import { reloadPage } from '@/lib/page-reload';
-import { hasUnsavedDraft } from '@/lib/unsaved-draft';
 
-const TOAST_ID = 'workspace-update';
 /** Slow enough that a room full of idle tabs costs the frontend almost nothing,
- *  fast enough that a deployment is picked up while people still notice it. */
+ *  fast enough that a deployment is offered while people still notice it. */
 const CHECK_MS = 60_000;
 
-/** The input types holding something a person typed (never checkboxes and the like). */
-const TEXT_INPUT_TYPES = new Set(['text', 'search', 'email', 'url', 'tel', 'password', 'number', '']);
-
 /**
- * True while a reload would throw away something the person typed: the Markdown
- * editor's unsaved draft, text sitting in a chat composer (drafts live in
- * memory only), or a form half-filled in an open dialog.
- */
-function wouldLoseWork(): boolean {
-  if (hasUnsavedDraft()) return true;
-  if (Object.values(draftStore).some((text) => text.trim() !== '')) return true;
-  for (const el of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[role="dialog"] input, [role="dialog"] textarea')) {
-    if (el instanceof HTMLInputElement && !TEXT_INPUT_TYPES.has(el.type)) continue;
-    if (el.value.trim() !== '') return true;
-  }
-  const editable = document.activeElement;
-  if (editable instanceof HTMLInputElement || editable instanceof HTMLTextAreaElement) return editable.value.trim() !== '';
-  return editable instanceof HTMLElement && editable.isContentEditable && (editable.textContent ?? '').trim() !== '';
-}
-
-/**
- * Takes a new deployment as soon as one is live.
+ * Asks the page to refresh when the frontend was redeployed under an open tab.
  *
  * A deployment swaps the JS under a page that is already running: the tab keeps
  * showing the old build, and the chunks it lazily asks for no longer exist. The
  * first /api/version answer is the deployment this tab belongs to; a later,
- * different answer means a new one is live — so the page reloads itself onto it
- * instead of waiting for someone to notice and press refresh.
+ * different answer means a new one is live — so the page offers the refresh
+ * with a dialog the person can see and confirm, rather than silently reloading
+ * and losing whatever they were in the middle of.
  *
- * The one exception is work in progress. Reloading must not eat an unsent
- * message or an open draft, so when there is any the tab shows a toast saying
- * why it is holding back, and reloads as soon as that work is cleared.
+ * Dismissing it keeps it quiet for that build; the next deployment asks again.
  */
-export function DeploymentUpdate(): null {
+export function DeploymentUpdate() {
   const t = useT();
   const loaded = useRef<string | null>(null);
   const offered = useRef<string | null>(null);
+  const [pending, setPending] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -67,30 +52,15 @@ export function DeploymentUpdate(): null {
         return;
       }
       // An empty build is a deployment that cannot name itself: stay quiet
-      // rather than reload on every check.
+      // rather than ask on every check.
       if (cancelled || !build) return;
       if (!loaded.current) {
         loaded.current = build;
         return;
       }
-      if (build === loaded.current) return;
-      // Nothing typed is at stake: switch builds now. `loaded` is left alone
-      // until then, so the next check retries if this one could not.
-      if (!wouldLoseWork()) {
-        reloadPage();
-        return;
-      }
-      // Work in progress: say why the tab is still on the old build, once.
-      if (build === offered.current) return;
+      if (build === loaded.current || build === offered.current) return;
       offered.current = build;
-      toast(t('deploymentUpdate.ready'), {
-        id: TOAST_ID,
-        position: 'top-right',
-        duration: Infinity,
-        description: t('deploymentUpdate.waitingForDraft'),
-        action: { label: t('deploymentUpdate.refresh'), onClick: reloadPage },
-        cancel: { label: t('deploymentUpdate.later'), onClick: () => {} },
-      });
+      setPending(true);
     };
 
     void check();
@@ -109,7 +79,24 @@ export function DeploymentUpdate(): null {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onVisible);
     };
-  }, [t]);
+  }, []);
 
-  return null;
+  return (
+    <Dialog open={pending} onOpenChange={(open) => { if (!open) setPending(false); }}>
+      <DialogContent className="sm:max-w-md" showCloseButton={false}>
+        <DialogHeader>
+          <DialogTitle>{t('deploymentUpdate.ready')}</DialogTitle>
+          <DialogDescription>{t('deploymentUpdate.hint')}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter className="border-t-0 bg-transparent pt-0">
+          <Button type="button" variant="ghost" onClick={() => setPending(false)}>
+            {t('deploymentUpdate.later')}
+          </Button>
+          <Button type="button" onClick={reloadPage}>
+            {t('deploymentUpdate.refresh')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 }

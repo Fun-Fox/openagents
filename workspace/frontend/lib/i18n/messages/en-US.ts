@@ -362,8 +362,8 @@ export const messages = {
   /** Offered when the web app's deployment changed under an open tab. */
   deploymentUpdate: {
     ready: 'This workspace was updated',
-    waitingForDraft: 'The page reloads by itself once what you are writing is sent or cleared.',
-    refresh: 'Refresh',
+    hint: 'A new version has been deployed — refresh the page to use it. Send anything you have typed first.',
+    refresh: 'Refresh now',
     later: 'Later',
   },
 
