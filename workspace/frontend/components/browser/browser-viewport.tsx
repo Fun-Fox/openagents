@@ -1,7 +1,8 @@
 'use client';
 
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Spinner } from '@/components/ui/spinner';
+import { workspaceApi } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { BrowserTab } from '@/lib/types';
@@ -32,8 +33,34 @@ function ScreenshotSurface({ tab, src, controlling, keyboardRef, sendInput }: {
 }) {
   const t = useT();
   const composingRef = useRef(false);
+  // The page keeps whatever viewport it opened with; a screenshot of a 1440px
+  // page shown in an 800px panel shrinks the text. Report the box the
+  // screenshot is actually shown in so the tab reflows to it. Cloud tabs never
+  // reach here: their live view is an iframe that fills the panel already.
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const sentViewport = useRef('');
+  useEffect(() => {
+    const area = surfaceRef.current?.parentElement;
+    if (!area) return;
+    let timer = 0;
+    const send = () => {
+      const width = Math.min(2400, Math.round(area.clientWidth - 32));
+      const height = Math.min(1600, Math.round(area.clientHeight - 32));
+      if (width < 320 || height < 240) return;
+      const key = `${width}x${height}`;
+      if (key === sentViewport.current) return;
+      sentViewport.current = key;
+      void workspaceApi.setBrowserViewport(tab.id, width, height)
+        .catch(() => { sentViewport.current = ''; });
+    };
+    const schedule = () => { window.clearTimeout(timer); timer = window.setTimeout(send, 300); };
+    const observer = new ResizeObserver(schedule);
+    observer.observe(area);
+    schedule();
+    return () => { window.clearTimeout(timer); observer.disconnect(); };
+  }, [tab.id]);
   return (
-    <div className="flex w-full justify-center overflow-auto p-4">
+    <div ref={surfaceRef} className="flex w-full justify-center overflow-auto p-4">
       <textarea ref={keyboardRef} className="sr-only" tabIndex={controlling ? 0 : -1} disabled={!controlling}
         aria-label={t('browser.controlInstructions')} autoComplete="off" autoCapitalize="off" spellCheck={false}
         onCompositionStart={() => { composingRef.current = true; }}

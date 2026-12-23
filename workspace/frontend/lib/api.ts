@@ -1598,6 +1598,14 @@ class WorkspaceApi {
     await this.request<unknown>(`/v1/browser/tabs/${tabId}`, { method: 'DELETE' });
   }
 
+  /** Reflow a local tab's page to the box its screenshot is shown in. */
+  async setBrowserViewport(tabId: string, width: number, height: number): Promise<void> {
+    await this.request(`/v1/browser/tabs/${tabId}/viewport`, {
+      method: 'POST',
+      body: JSON.stringify({ width: Math.round(width), height: Math.round(height) }),
+    });
+  }
+
   /** Fetch a browser frame with the current viewer's credentials. */
   async fetchBrowserScreenshot(tabId: string, signal?: AbortSignal): Promise<Response> {
     const headers: Record<string, string> = {};

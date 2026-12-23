@@ -259,6 +259,12 @@ UPLOAD_MAX_FILES = 5
 UPLOAD_MAX_BYTES = 10 * 1024 * 1024  # Browser Fabric's per-call cap (decoded)
 
 
+class ViewportRequest(BaseModel):
+    """The box a local tab's page should reflow into."""
+    width: int = Field(ge=320, le=2560)
+    height: int = Field(ge=240, le=1600)
+
+
 class UploadFileItem(BaseModel):
     """One file: either a workspace shared file (`file_id`) or inline bytes."""
     file_id: Optional[str] = None
@@ -1226,8 +1232,44 @@ async def navigate_tab(
 
 
 # ---------------------------------------------------------------------------
-# POST /v1/browser/tabs/{tab_id}/reactivate — wake the existing saved session
+# POST /v1/browser/tabs/{tab_id}/viewport — reflow a local page to its panel
 # ---------------------------------------------------------------------------
+
+@router.post("/tabs/{tab_id}/viewport")
+async def set_tab_viewport(
+    tab_id: str,
+    body: ViewportRequest,
+    x_workspace_token: Optional[str] = Header(None),
+    authorization: Optional[str] = Header(None),
+    db: Session = Depends(get_db),
+):
+    """Size a local tab's page to the box its screenshots are shown in.
+
+    A local page otherwise keeps the fixed 1440×900 viewport and the panel
+    scales the screenshot down, which makes text small. Only rendering
+    changes, so any viewer of the tab may report its box — control is not
+    required. Cloud tabs are a no-op: their live view fills the panel itself.
+    """
+    tab = _get_tab(db, tab_id)
+    if not tab or tab.status != "active":
+        return json_response(ResponseCode.NOT_FOUND, "Tab not found")
+
+    workspace = _resolve_workspace(db, str(tab.workspace_id))
+    if not workspace:
+        return json_response(ResponseCode.NOT_FOUND, "Network not found")
+    if not _verify_workspace_access(workspace, x_workspace_token, authorization):
+        return json_response(ResponseCode.UNAUTHORIZED, "Invalid workspace credentials")
+
+    _release_db(db)
+    manager = BrowserManager.get()
+    try:
+        await manager.resize(tab_id, body.width, body.height)
+    except KeyError:
+        return json_response(ResponseCode.NOT_FOUND, "Browser tab not found in browser")
+    except Exception as e:
+        logger.error("Viewport resize failed: %s", e)
+        return json_response(ResponseCode.INTERNAL_ERROR, "Viewport resize failed")
+    return success_response({"width": body.width, "height": body.height})
 
 @router.post("/tabs/{tab_id}/reactivate", dependencies=[Depends(_guard_browser_control)])
 async def reactivate_tab(

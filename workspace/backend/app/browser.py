@@ -549,6 +549,18 @@ class BrowserManager:
             async with self._get_lock(tab_id):
                 return await page.screenshot(type="png", full_page=False)
 
+    async def resize(self, tab_id: str, width: int, height: int) -> None:
+        """Match a local page's viewport to the box its screenshots are shown in.
+
+        Cloud tabs are skipped: their live view is an iframe that already fills
+        the panel, so there is no fixed-size frame to reflow.
+        """
+        if self._is_cloud_tab(tab_id):
+            return
+        page = self._get_page(tab_id)
+        async with self._get_lock(tab_id):
+            await page.set_viewport_size({"width": width, "height": height})
+
     async def snapshot(self, tab_id: str) -> str:
         """Get page content as a readable text snapshot."""
         if self._is_cloud_tab(tab_id):
