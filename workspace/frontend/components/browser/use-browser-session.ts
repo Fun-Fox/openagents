@@ -110,7 +110,9 @@ export function useBrowserSession({ selectedBrowserTabId, tab, refreshBrowserTab
       if (fetching || abort.signal.aborted || (hasLiveUrl && document.hidden)) return;
       fetching = true;
       try {
-        const res = await workspaceApi.fetchBrowserScreenshot(tabId, abort.signal);
+        // Full size: an SD frame is 480p, smaller than the panel, so the page
+        // lands at the downscaled size with black margins around it.
+        const res = await workspaceApi.fetchBrowserScreenshot(tabId, abort.signal, 'hd');
         const blob = await res.blob();
         if (abort.signal.aborted) return;
         failCountRef.current = 0;

@@ -1606,19 +1606,24 @@ class WorkspaceApi {
     });
   }
 
-  /** Fetch a browser frame with the current viewer's credentials. */
-  async fetchBrowserScreenshot(tabId: string, signal?: AbortSignal): Promise<Response> {
+  /**
+   * Fetch a browser frame with the current viewer's credentials.
+   *
+   * `sd` fits 480p — right for thumbnails, but smaller than the panel a page is
+   * actually shown in, so the open tab asks for `hd` (full size, JPEG).
+   */
+  async fetchBrowserScreenshot(tabId: string, signal?: AbortSignal, quality: 'sd' | 'hd' = 'sd'): Promise<Response> {
     const headers: Record<string, string> = {};
     if (this.token) headers['X-Workspace-Token'] = this.token;
     if (this.bearerToken) headers.Authorization = `Bearer ${this.bearerToken}`;
     // passive: thumbnails must not keep the tab awake or wake a sleeping tab.
-    const response = await fetch(`${this.getBrowserScreenshotUrl(tabId)}&passive=1`, { headers, signal, cache: 'no-store' });
+    const response = await fetch(`${this.getBrowserScreenshotUrl(tabId, quality)}&passive=1`, { headers, signal, cache: 'no-store' });
     if (!response.ok) throw new Error(`Browser screenshot failed (${response.status})`);
     return response;
   }
 
   /** Browser previews default to SD; agent screenshots keep their original resolution. */
-  getBrowserScreenshotUrl(tabId: string, quality: 'sd' | 'original' = 'sd'): string {
+  getBrowserScreenshotUrl(tabId: string, quality: 'sd' | 'hd' | 'original' = 'sd'): string {
     return `${API_URL}/v1/browser/tabs/${tabId}/screenshot?quality=${quality}`;
   }
 

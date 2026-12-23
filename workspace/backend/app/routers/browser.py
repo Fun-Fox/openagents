@@ -38,7 +38,7 @@ from starlette.concurrency import run_in_threadpool
 from app import cache
 from app.browser import BLANK_PAGE, BROWSERFABRIC_API_KEY, BrowserManager, BrowserReactivationError
 from app.browser_maintenance import BROWSER_TAB_IDLE_MINUTES
-from app.services.browser_frame import standard_browser_frame
+from app.services.browser_frame import high_quality_frame, standard_browser_frame
 from app.browser_creds import (
     SOURCE_GLOBAL,
     SOURCE_WORKSPACE,
@@ -1763,7 +1763,7 @@ async def upload_to_tab(
 @router.get("/tabs/{tab_id}/screenshot")
 async def get_screenshot(
     tab_id: str,
-    quality: Literal["sd", "original"] = Query("original"),
+    quality: Literal["sd", "hd", "original"] = Query("original"),
     passive: bool = Query(False, description="Glance only: never keeps the tab awake or wakes a sleeping tab"),
     source: Optional[str] = Query(None),
     channel: Optional[str] = Query(None),
@@ -1793,6 +1793,8 @@ async def get_screenshot(
         data = await manager.screenshot(tab_id, passive=passive)
         if quality == "sd":
             data = await run_in_threadpool(standard_browser_frame, data)
+        elif quality == "hd":
+            data = await run_in_threadpool(high_quality_frame, data)
     except KeyError:
         return json_response(ResponseCode.NOT_FOUND, "Browser tab not found in browser")
     except Exception as e:
@@ -1818,7 +1820,7 @@ async def get_screenshot(
 
     return Response(
         content=data,
-        media_type="image/jpeg" if quality == "sd" else "image/png",
+        media_type="image/png" if quality == "original" else "image/jpeg",
         headers={"Cache-Control": "no-cache, no-store"},
     )
 

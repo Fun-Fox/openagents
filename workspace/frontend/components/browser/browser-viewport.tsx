@@ -71,7 +71,20 @@ function ScreenshotSurface({ tab, src, controlling, keyboardRef, sendInput }: {
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
     observer?.observe(area);
     schedule();
-    return () => { window.clearTimeout(timer); observer?.disconnect(); };
+    // The observer alone is not enough: the panel can change width without this
+    // element being the one that resized (a docked devtools, a layout switch),
+    // and a stale observed node goes quiet after a re-render. A slow poll costs
+    // nothing — sendViewport only talks to the server when the size changed.
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === 'visible') sendViewport();
+    }, 2000);
+    window.addEventListener('resize', schedule);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearInterval(poll);
+      window.removeEventListener('resize', schedule);
+      observer?.disconnect();
+    };
   }, [sendViewport]);
   // A frame proves what the page really renders at: if that disagrees with the
   // panel (a request landed while the tab was busy, or the layout moved before
