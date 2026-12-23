@@ -540,6 +540,15 @@ def enqueue_command(
         member = db.get(WorkspaceMember, (str(workspace.id), args["name"].strip()))
         if member and (member.node_id != node.id or member.owner_email != node.owner_email):
             return json_response(ResponseCode.FORBIDDEN, "This agent belongs to a different connection")
+        # A removed agent keeps its row so a stale daemon can't resurrect it by
+        # re-joining. Creating an agent with that name is a human action, and
+        # the create ends in /v1/join, which refuses a 'removed' row — so the
+        # name would stay taken forever. Drop the stale row here: the device
+        # entry itself was already cleaned by the remove_agent command sent
+        # when the agent was removed (see network.py's /v1/remove).
+        if action == "create_agent" and member and member.status == "removed":
+            db.delete(member)
+            db.commit()
 
     # A saved Model access entry can stand in for raw credentials: the browser
     # sends its id and the key/base URL are resolved here, server-side.
@@ -715,7 +724,10 @@ def check_agent_name(
     else:
         from app.models import WorkspaceMember
         member = db.get(WorkspaceMember, (str(workspace.id), wanted))
-        if member is not None:
+        # A removed agent keeps its row only so a stale daemon can't re-join;
+        # its name is free again (creating one clears the row — see
+        # enqueue_command), so the form must not flag it.
+        if member is not None and member.status != "removed":
             same = member.node_id == node.id and member.owner_email == node.owner_email
             reason = "on_device" if same else "workspace"
     return success_response({"name": wanted, "available": reason is None, "reason": reason})

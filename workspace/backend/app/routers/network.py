@@ -383,6 +383,27 @@ def remove_agent(
         from app.services.hosted_agents import schedule_termination
         schedule_termination(result.metadata["hosted_agent_id"])
 
+    # Removal only drops the workspace membership: the agent's config on the
+    # device still holds the name, and creating an agent with that name later
+    # fails with "already exists". Tell the host to remove it too (best effort —
+    # an offline device picks the command up when it reconnects).
+    from app.models import NodeCommand, WorkspaceMember
+
+    member = db.execute(
+        select(WorkspaceMember).where(
+            WorkspaceMember.workspace_id == workspace.id,
+            WorkspaceMember.agent_name == body.agent_name,
+        )
+    ).scalar_one_or_none()
+    if member and member.node_id:
+        db.add(NodeCommand(
+            node_id=member.node_id,
+            workspace_id=workspace.id,
+            action="remove_agent",
+            command={"name": body.agent_name},
+        ))
+        db.commit()
+
     resp = {"agent_name": body.agent_name, "status": "removed"}
     if result.metadata.get("new_master"):
         resp["new_master"] = result.metadata["new_master"]

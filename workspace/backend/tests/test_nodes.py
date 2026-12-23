@@ -498,3 +498,53 @@ class TestAgentNameCheck:
         r = client.get(f"/v1/devices/{node_id}/agent-name", params={"name": "x"}, headers=_tok(ws["device_token"]))
         assert r.status_code == 200
 
+
+class TestRemovedAgentName:
+    """删除后的名字要能再用：removed 行不占名字，创建时把残行清掉。"""
+
+    def _member(self, db, ws, node_id, name, status):
+        from app.models import WorkspaceMember
+        row = WorkspaceMember(
+            workspace_id=ws["workspaceId"], agent_name=name, status=status,
+            node_id=node_id, owner_email="a@x.com",
+        )
+        db.add(row)
+        db.commit()
+        return row
+
+    def test_removed_name_is_available_again(self, client, db):
+        ws = _make_workspace(client)
+        node_id = _connect_node(client, ws)
+        self._member(db, ws, node_id, "claude", "removed")
+        r = client.get(f"/v1/nodes/{node_id}/agent-name", params={"name": "claude"},
+                       headers=_tok(ws["device_token"]))
+        assert r.json()["data"] == {"name": "claude", "available": True, "reason": None}
+
+    def test_active_name_still_reports_taken(self, client, db):
+        ws = _make_workspace(client)
+        node_id = _connect_node(client, ws)
+        self._member(db, ws, node_id, "claude", "offline")
+        r = client.get(f"/v1/nodes/{node_id}/agent-name", params={"name": "claude"},
+                       headers=_tok(ws["device_token"]))
+        assert r.json()["data"]["available"] is False
+
+    def test_creating_clears_the_removed_row(self, client, db):
+        ws = _make_workspace(client)
+        node_id = _connect_node(client, ws)
+        self._member(db, ws, node_id, "claude", "removed")
+        r = client.post(f"/v1/nodes/{node_id}/commands", headers=_tok(ws["device_token"]),
+                        json={"action": "create_agent", "args": {"name": "claude", "type": "claude"}})
+        assert r.status_code == 200, r.text
+        from app.models import WorkspaceMember
+        assert db.get(WorkspaceMember, (ws["workspaceId"], "claude")) is None
+
+    def test_removal_tells_the_device_to_drop_it(self, client, db):
+        ws = _make_workspace(client)
+        node_id = _connect_node(client, ws)
+        self._member(db, ws, node_id, "claude", "offline")
+        r = client.post("/v1/remove", headers=_tok(ws["token"]),
+                        json={"network": ws["workspaceId"], "agent_name": "claude"})
+        assert r.status_code == 200, r.text
+        from app.models import NodeCommand
+        commands = db.query(NodeCommand).filter(NodeCommand.node_id == node_id).all()
+        assert any(c.action == "remove_agent" and (c.command or {}).get("name") == "claude" for c in commands)
