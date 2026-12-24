@@ -5,6 +5,8 @@ import {
 } from './workspace-session';
 
 const request = vi.fn();
+/** The browser talks to its own origin: the same one proxies /v1 (lib/api-base). */
+const API = window.location.origin;
 beforeEach(() => {
   const storage = new Map<string, string>();
   vi.stubGlobal('localStorage', {
@@ -24,7 +26,7 @@ it('exchanges the handoff directly and persists the returned session', async () 
   } })));
   const session = await exchangeHandoffToken('test-custom-token');
   expect(request).toHaveBeenCalledExactlyOnceWith(
-    'https://workspace-endpoint.openagents.org/v1/auth/session', {
+    `${API}/v1/auth/session`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ custom_token: 'test-custom-token' }),
     },
@@ -56,7 +58,7 @@ it('renews a held session with it as the bearer and stores the new one', async (
   } })));
   const renewed = await renewWorkspaceSession(held);
   expect(request).toHaveBeenCalledExactlyOnceWith(
-    'https://workspace-endpoint.openagents.org/v1/auth/session/renew',
+    `${API}/v1/auth/session/renew`,
     { method: 'POST', headers: { Authorization: 'Bearer held-session' } },
   );
   expect(renewed?.token).toBe('fresh-session');
