@@ -97,7 +97,7 @@ export function outdatedClis(
       label: entry?.label || runtime.type,
       current,
       latest: available,
-      command: `npm i -g ${pkg}@latest`,
+      command: `npm install -g ${pkg}@latest`,
     });
   }
   return updates;

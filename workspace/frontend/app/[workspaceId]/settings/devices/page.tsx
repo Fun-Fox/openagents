@@ -10,7 +10,6 @@ import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/dialogs-provider';
 import { useAdminSettings, canAdminister } from '@/components/settings/admin-context';
 import { IconAction } from '@/components/settings/icon-action';
-import { WithTooltip } from '@/components/ui/with-tooltip';
 import { ReadOnlyBanner, SectionHeader } from '@/components/settings/section-chrome';
 import { SettingsCard } from '@/components/settings/settings-card';
 import { ListEmpty, ListLoading, SettingsList } from '@/components/settings/settings-list';
@@ -186,15 +185,6 @@ export default function DevicesSettingsPage() {
                     <Badge variant={n.status === 'online' ? 'success' : 'secondary'}>
                       {n.status === 'online' ? t('agents.online') : t('agents.offline')}
                     </Badge>
-                    {/* The device's connector is older than this deployment's:
-                        upgrading it is a command on that machine, not a click here. */}
-                    {launcherOutdated(n.launcherVersion) && (
-                      <WithTooltip label={t('admin.launcherUpdateHint')}>
-                        <Badge variant="warning">
-                          {t('admin.launcherOutdated', { current: n.launcherVersion ?? '', latest: expectedLauncherVersion() })}
-                        </Badge>
-                      </WithTooltip>
-                    )}
                   </ItemTitle>
                   <ItemDescription className="line-clamp-1 text-xs">
                     {[n.os, n.launcherVersion && `v${n.launcherVersion}`,
@@ -203,9 +193,18 @@ export default function DevicesSettingsPage() {
                         t('admin.lastSeen', { time: new Date(n.lastHeartbeatAt).toLocaleString() }),
                     ].filter(Boolean).join(' · ')}
                   </ItemDescription>
-                  {cliUpdates[n.nodeId]?.length > 0 && (
+                  {(cliUpdates[n.nodeId]?.length > 0 || launcherOutdated(n.launcherVersion)) && (
                     <div className="mt-1 flex flex-col gap-1">
-                      {cliUpdates[n.nodeId].map((update) => <CliUpdateRow key={update.type} update={update} />)}
+                      {launcherOutdated(n.launcherVersion) && (
+                        <CliUpdateRow update={{
+                          type: 'launcher',
+                          label: t('admin.launcherLabel'),
+                          current: n.launcherVersion ?? '',
+                          latest: expectedLauncherVersion(),
+                          command: 'agn update',
+                        }} />
+                      )}
+                      {cliUpdates[n.nodeId]?.map((update) => <CliUpdateRow key={update.type} update={update} />)}
                       <span className="text-xs text-muted-foreground">{t('admin.cliUpdateHint')}</span>
                     </div>
                   )}

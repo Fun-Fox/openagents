@@ -1,9 +1,11 @@
 'use client';
-import { ChevronRight, HardDrive, Laptop, Monitor, RefreshCw, Server, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowUpCircle, ChevronRight, HardDrive, Laptop, Monitor, RefreshCw, Server, Trash2 } from 'lucide-react';
 import { AgentIcon } from '@/components/icons/agent-icons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { WithTooltip } from '@/components/ui/with-tooltip';
+import { CliUpdatesDialog } from '@/components/connect/cli-updates-dialog';
 import { useFormatters, useT } from '@/lib/i18n';
 import type { CliUpdate } from '@/lib/agent-cli-updates';
 import { expectedLauncherVersion, launcherOutdated } from '@/lib/launcher-version';
@@ -64,6 +66,7 @@ export function NodeSummary({
 }) {
   const t = useT();
   const { timeAgo } = useFormatters();
+  const [showCliUpdates, setShowCliUpdates] = useState(false);
   const online = node.status === 'online';
   // This browser is on this device but its connector is not checking in:
   // neither "online" nor a plain "offline" others can act on.
@@ -96,20 +99,6 @@ export function NodeSummary({
             {launcherOutdated(node.launcherVersion) && (
               <WithTooltip label={t('connect.launcherUpdateHint')}>
                 <Badge variant="warning">{t('connect.launcherUpdate', { latest: expectedLauncherVersion() })}</Badge>
-              </WithTooltip>
-            )}
-            {/* An agent CLI here is behind npm: the upgrade runs on the device,
-                so this only names the versions and leaves the command there. */}
-            {cliUpdates.length > 0 && (
-              <WithTooltip label={(
-                <span className="flex flex-col gap-1">
-                  {cliUpdates.map((update) => (
-                    <span key={update.type}>{update.label} {update.current} → {update.latest}</span>
-                  ))}
-                  <span className="text-muted-foreground">{t('connect.cliUpdateHint')}</span>
-                </span>
-              )}>
-                <Badge variant="warning">{t('connect.cliUpdateCount', { count: cliUpdates.length })}</Badge>
               </WithTooltip>
             )}
           </div>
@@ -164,6 +153,22 @@ export function NodeSummary({
           </span>
         </div>
       </button>
+      {/* An agent CLI here is behind npm: the upgrade runs on that device, so
+          this opens the full commands to copy and paste there. Kept outside the
+          row button — a button inside a button is neither valid nor clickable. */}
+      {cliUpdates.length > 0 && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-7 gap-1 px-2 text-xs text-warning hover:text-warning"
+          onClick={() => setShowCliUpdates(true)}
+        >
+          <ArrowUpCircle className="size-3.5" />
+          {t('connect.cliUpdateCount', { count: cliUpdates.length })}
+        </Button>
+      )}
+      <CliUpdatesDialog updates={cliUpdates} open={showCliUpdates} onOpenChange={setShowCliUpdates} />
       {/* This computer, connector down: bring it back without unpairing. */}
       {offlineHere && onReconnect && (
         <WithTooltip label={t('connect.nodeReconnectThisComputer')}><Button

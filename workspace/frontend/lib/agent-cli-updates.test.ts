@@ -42,7 +42,7 @@ it('lists only installed CLIs that are behind npm, with the upgrade command', ()
   });
   expect(updates).toEqual([{
     type: 'claude', label: 'Claude Code CLI', current: '2.1.301', latest: '2.1.357',
-    command: 'npm i -g @anthropic-ai/claude-code@latest',
+    command: 'npm install -g @anthropic-ai/claude-code@latest',
   }]);
 });
 
